@@ -174,6 +174,7 @@ export function ChartSettingsPanel({
   cardDistance,
   logScale,
   liveUpdateWarning,
+  fitContent,
   onStartDateChange,
   onEndDateChange,
   onCardDistanceChange,
@@ -186,6 +187,7 @@ export function ChartSettingsPanel({
   cardDistance: number;
   logScale: boolean;
   liveUpdateWarning?: boolean;
+  fitContent?: boolean;
   onStartDateChange: (value: string) => void;
   onEndDateChange: (value: string) => void;
   onCardDistanceChange: (value: number) => void;
@@ -196,7 +198,11 @@ export function ChartSettingsPanel({
     <div
       data-chart-overlay=""
       onPointerDown={(event) => event.stopPropagation()}
-      className="absolute right-4 top-14 z-50 grid max-h-[calc(100%-4.5rem)] w-56 max-w-[calc(100%-2rem)] touch-pan-y gap-3 overflow-y-auto rounded-xl border border-sky-200/20 bg-[#08243d]/95 p-4 shadow-2xl"
+      className={`absolute right-4 top-14 z-50 grid w-72 max-w-[calc(100%-2rem)] touch-pan-y gap-3 rounded-xl border border-sky-200/20 bg-[#08243d]/95 p-4 shadow-2xl ${
+        fitContent
+          ? ""
+          : "max-h-[calc(100%-4.5rem)] overflow-y-auto"
+      }`}
     >
       <label className="grid gap-1 text-xs font-medium text-slate-400">
         Start

@@ -450,65 +450,13 @@ export function PriceHistoryChart({
   );
 
   return (
-    <section>
+    <section className="relative">
       <ChartSurface chartRef={chartRef} handlers={surfaceHandlers}>
         <ChartSettingsButton
           label="Toggle chart settings"
           expanded={showSettings}
           onToggle={() => setShowSettings((current) => !current)}
         />
-        {showSettings && (
-          <ChartSettingsPanel
-            labels={priceChartLabels}
-            startDate={startDate}
-            endDate={endDate}
-            cardDistance={cardDistance}
-            logScale={logScale}
-            liveUpdateWarning
-            onStartDateChange={(value) => {
-              setPan(0);
-              graphSettings.updateBounds({
-                startDate: value || null,
-                endDate: endDate || null,
-                start: graphSettings.settings.bounds?.start ?? null,
-                end: graphSettings.settings.bounds?.end ?? null,
-              });
-            }}
-            onEndDateChange={(value) => {
-              setPan(0);
-              graphSettings.updateBounds({
-                startDate: startDate || null,
-                endDate: value || null,
-                start: graphSettings.settings.bounds?.start ?? null,
-                end: graphSettings.settings.bounds?.end ?? null,
-              });
-            }}
-            onCardDistanceChange={setCardDistance}
-            onLogScaleToggle={() => setLogScale(!logScale)}
-          >
-            {securitySettings && (
-              <TotalReturnSettings
-                enabled={securitySettings.asTotalReturn}
-                baseValue={securitySettings.totalReturnBaseValue}
-                disabled={!graphSettings.ready}
-                onEnabledChange={(enabled) => {
-                  setSelected(null);
-                  graphSettings.updateTotalReturn({ asTotalReturn: enabled });
-                }}
-                onBaseValueChange={(value) => {
-                  setSelected(null);
-                  graphSettings.updateTotalReturn({ totalReturnBaseValue: value });
-                }}
-              />
-            )}
-            <HoverBehaviorSelector
-              behavior={hoverBehavior}
-              dynamicRadius={dynamicRadius}
-              onBehaviorChange={setHoverBehavior}
-              onDynamicRadiusChange={setDynamicRadius}
-            />
-          </ChartSettingsPanel>
-        )}
         {visibleHistory.length > 1 ? (
           <>
             <PriceSeries
@@ -574,6 +522,59 @@ export function PriceHistoryChart({
           </div>
         )}
       </ChartSurface>
+      {showSettings && (
+        <ChartSettingsPanel
+          labels={priceChartLabels}
+          startDate={startDate}
+          endDate={endDate}
+          cardDistance={cardDistance}
+          logScale={logScale}
+          liveUpdateWarning
+          fitContent
+          onStartDateChange={(value) => {
+            setPan(0);
+            graphSettings.updateBounds({
+              startDate: value || null,
+              endDate: endDate || null,
+              start: graphSettings.settings.bounds?.start ?? null,
+              end: graphSettings.settings.bounds?.end ?? null,
+            });
+          }}
+          onEndDateChange={(value) => {
+            setPan(0);
+            graphSettings.updateBounds({
+              startDate: startDate || null,
+              endDate: value || null,
+              start: graphSettings.settings.bounds?.start ?? null,
+              end: graphSettings.settings.bounds?.end ?? null,
+            });
+          }}
+          onCardDistanceChange={setCardDistance}
+          onLogScaleToggle={() => setLogScale(!logScale)}
+        >
+          {securitySettings && (
+            <TotalReturnSettings
+              enabled={securitySettings.asTotalReturn}
+              baseValue={securitySettings.totalReturnBaseValue}
+              disabled={!graphSettings.ready}
+              onEnabledChange={(enabled) => {
+                setSelected(null);
+                graphSettings.updateTotalReturn({ asTotalReturn: enabled });
+              }}
+              onBaseValueChange={(value) => {
+                setSelected(null);
+                graphSettings.updateTotalReturn({ totalReturnBaseValue: value });
+              }}
+            />
+          )}
+          <HoverBehaviorSelector
+            behavior={hoverBehavior}
+            dynamicRadius={dynamicRadius}
+            onBehaviorChange={setHoverBehavior}
+            onDynamicRadiusChange={setDynamicRadius}
+          />
+        </ChartSettingsPanel>
+      )}
     </section>
   );
 }
