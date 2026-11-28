@@ -52,8 +52,11 @@ import {
   HoverBehaviorSelector,
   type ChartSettingsLabels,
 } from "./ChartSettings";
+import { formatTickValue, roundTickValue } from "@/lib/axisTicks";
+import { TotalReturnSettings } from "./TotalReturnSettings";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import type { useGraphSettings } from "@/hooks/useGraphSettings";
+import { GraphDataSource } from "@/models/GraphSettings";
 
 const priceChartLabels: ChartSettingsLabels = {
   startDate: "Chart start date",
@@ -80,6 +83,7 @@ const isChartOverlay = (target: EventTarget) =>
 
 const PriceSeries = memo(function PriceSeries({
   name,
+  asTotalReturn,
   path,
   dynamicRadiusPercent,
   cursorPixel,
@@ -91,6 +95,7 @@ const PriceSeries = memo(function PriceSeries({
   selected,
 }: {
   name: string;
+  asTotalReturn: boolean;
   path: string;
   dynamicRadiusPercent: number;
   cursorPixel: { x: number; y: number; chartHeight: number } | null;
@@ -113,7 +118,7 @@ const PriceSeries = memo(function PriceSeries({
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
       role="img"
-      aria-label={`${name} price history chart`}
+      aria-label={`${name} ${asTotalReturn ? "total return" : "price history"} chart`}
       className="pointer-events-none h-full w-full overflow-visible"
     >
       <ChartGridLines yTicks={yTicks} />
@@ -160,17 +165,23 @@ export function PriceHistoryChart({
   priceHistory,
   livePriceDate,
   graphSettings,
+  asTotalReturn,
 }: {
   security: PubliclyTradedSecurityBase;
   priceHistory: DailyPrice[];
   livePriceDate: string | null;
   graphSettings: ReturnType<typeof useGraphSettings>;
+  /** Whether priceHistory holds total-return values (no OHLC data) rather than prices. */
+  asTotalReturn: boolean;
 }) {
   const profile = useDeviceProfile();
   const [logScale, setLogScale] = useDisplaySetting(profile, "chart.security.logScale");
   const [cardDistance, setCardDistance] = useDisplaySetting(profile, "chart.security.cardDistance");
   const [hoverBehavior, setHoverBehavior] = useDisplaySetting(profile, "chart.security.hover.behavior");
   const [dynamicRadius, setDynamicRadius] = useDisplaySetting(profile, "chart.security.hover.dynamicRadius");
+  const securitySettings = graphSettings.settings.dataSource === GraphDataSource.Security
+    ? graphSettings.settings
+    : null;
   const startDate = graphSettings.settings.bounds?.startDate ?? "";
   const endDate = graphSettings.settings.bounds?.endDate ?? "";
   const filteredHistory = useMemo(
@@ -287,28 +298,30 @@ export function PriceHistoryChart({
     return canUseLog
       ? [0, 0.33, 0.66, 1].map((ratio, index) => {
           const rawValue = Math.exp(min + (max - min) * ratio);
-          const value =
-            index === 0 ? minValue : Math.max(1, Math.round(rawValue));
+          const value = asTotalReturn
+            ? index === 0 ? minValue : roundTickValue(rawValue)
+            : index === 0 ? minValue : Math.max(1, Math.round(rawValue));
           return {
             ratio,
             value,
-            label:
-              index === 0
+            label: asTotalReturn
+              ? formatTickValue(value)
+              : index === 0
                 ? numberFormatter.format(value)
                 : axisNumberFormatter.format(value),
             position: Math.max(PLOT.top, Math.min(PLOT.bottom, toY(value))),
           };
         })
       : [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-          const value = Math.round(max * ratio);
+          const value = asTotalReturn ? roundTickValue(max * ratio) : Math.round(max * ratio);
           return {
             ratio,
             value,
-            label: axisNumberFormatter.format(value),
+            label: asTotalReturn ? formatTickValue(value) : axisNumberFormatter.format(value),
             position: toY(value),
           };
         });
-  }, [scale]);
+  }, [scale, asTotalReturn]);
 
   const selectedPoint = useMemo(() => {
     if (!selected) return null;
@@ -473,6 +486,21 @@ export function PriceHistoryChart({
             onCardDistanceChange={setCardDistance}
             onLogScaleToggle={() => setLogScale(!logScale)}
           >
+            {securitySettings && (
+              <TotalReturnSettings
+                enabled={securitySettings.asTotalReturn}
+                baseValue={securitySettings.totalReturnBaseValue}
+                disabled={!graphSettings.ready}
+                onEnabledChange={(enabled) => {
+                  setSelected(null);
+                  graphSettings.updateTotalReturn({ asTotalReturn: enabled });
+                }}
+                onBaseValueChange={(value) => {
+                  setSelected(null);
+                  graphSettings.updateTotalReturn({ totalReturnBaseValue: value });
+                }}
+              />
+            )}
             <HoverBehaviorSelector
               behavior={hoverBehavior}
               dynamicRadius={dynamicRadius}
@@ -485,6 +513,7 @@ export function PriceHistoryChart({
           <>
             <PriceSeries
               name={security.name}
+              asTotalReturn={asTotalReturn}
               path={path}
               dynamicRadiusPercent={dynamicRadius}
               cursorPixel={cursorPixel}
@@ -518,12 +547,16 @@ export function PriceHistoryChart({
                   {formatDate(selected.point.date)}
                 </p>
                 <p className="font-semibold text-white">
-                  {formatPrice(selected.point.average, security)}
+                  {asTotalReturn
+                    ? numberFormatter.format(selected.point.average)
+                    : formatPrice(selected.point.average, security)}
                 </p>
-                <p className="text-[10px] text-slate-400">
-                  High {formatPrice(selected.point.high, security)} · Low{" "}
-                  {formatPrice(selected.point.low, security)}
-                </p>
+                {!asTotalReturn && (
+                  <p className="text-[10px] text-slate-400">
+                    High {formatPrice(selected.point.high, security)} · Low{" "}
+                    {formatPrice(selected.point.low, security)}
+                  </p>
+                )}
               </div>
             )}
           </>

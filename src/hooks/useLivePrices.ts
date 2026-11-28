@@ -5,11 +5,9 @@ import {
   LogLevel,
   type HubConnection,
 } from "@microsoft/signalr";
-import {
-  dateOnlyFromTimestamp,
-  mergeLivePriceIntoHistory,
-  type LivePrice,
-} from "@/lib/livePrices";
+import { dateOnlyFromTimestamp, type LivePrice } from "@/lib/livePrices";
+import { mergeLiveUpdate } from "@/lib/liveSeries";
+import type { SeriesMode } from "@/lib/totalReturn";
 import type { DailyPrice, Security } from "@/models/Security";
 import { getAccessTokenForSignalR } from "@/api/authenticatedFetch";
 
@@ -19,10 +17,12 @@ export function useLivePrices({
   security,
   securityId,
   setGraphHistory,
+  seriesMode,
 }: {
   security: Security | null;
   securityId: number;
   setGraphHistory: Dispatch<SetStateAction<DailyPrice[]>>;
+  seriesMode: SeriesMode;
 }) {
   const [livePrice, setLivePrice] = useState<number | null>(null);
   const [liveTimestamp, setLiveTimestamp] = useState<string | null>(null);
@@ -30,6 +30,10 @@ export function useLivePrices({
   const unavailableTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latestLiveUpdateRef = useRef<LivePrice | null>(null);
   const symbol = security?.symbol;
+  const seriesModeRef = useRef(seriesMode);
+  useEffect(() => {
+    seriesModeRef.current = seriesMode;
+  }, [seriesMode]);
 
   useEffect(() => {
     setLivePrice(null);
@@ -70,7 +74,9 @@ export function useLivePrices({
       setLiveTimestamp(update.timestamp);
       setLiveUpdatesUnavailable(false);
       startUnavailableTimer();
-      setGraphHistory((history) => mergeLivePriceIntoHistory(history, update, date));
+      setGraphHistory((history) =>
+        mergeLiveUpdate(history, seriesModeRef.current, update, date),
+      );
     };
 
     const handleSnapshot = (updates: LivePrice[]) => {

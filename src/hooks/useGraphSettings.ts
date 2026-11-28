@@ -5,6 +5,11 @@ import {
   type Bounds,
   type GraphSettings,
 } from "@/models/GraphSettings";
+import {
+  DEFAULT_TOTAL_RETURN_BASE_VALUE,
+  isValidTotalReturnBaseValue,
+  withDefaultTotalReturnBase,
+} from "@/lib/totalReturn";
 
 function defaultSettings(dataSource: GraphDataSource): GraphSettings {
   if (dataSource === GraphDataSource.Security) {
@@ -13,6 +18,7 @@ function defaultSettings(dataSource: GraphDataSource): GraphSettings {
       plotType: 0,
       bounds: null,
       asTotalReturn: false,
+      totalReturnBaseValue: DEFAULT_TOTAL_RETURN_BASE_VALUE,
     };
   }
   return {
@@ -21,6 +27,16 @@ function defaultSettings(dataSource: GraphDataSource): GraphSettings {
     bounds: null,
     isSynchronizedWithSecurityGraph: true,
   };
+}
+
+function normalizeSettings(settings: GraphSettings): GraphSettings {
+  if (settings.dataSource !== GraphDataSource.Security) return settings;
+  return withDefaultTotalReturnBase(settings);
+}
+
+export interface SecurityTotalReturnSettings {
+  asTotalReturn?: boolean;
+  totalReturnBaseValue?: number;
 }
 
 function withBounds(settings: GraphSettings, bounds: Bounds | null): GraphSettings {
@@ -33,7 +49,9 @@ export function useGraphSettings(dataSource: GraphDataSource): {
   settings: GraphSettings;
   ready: boolean;
   error: boolean;
+  invalidTotalReturnBase: boolean;
   updateBounds: (bounds: Bounds | null) => void;
+  updateTotalReturn: (changes: SecurityTotalReturnSettings) => void;
 } {
   const [settings, setSettings] = useState(() => defaultSettings(dataSource));
   const [ready, setReady] = useState(false);
@@ -62,7 +80,7 @@ export function useGraphSettings(dataSource: GraphDataSource): {
         const remote = allSettings.find(
           (setting) => setting.dataSource === dataSource,
         );
-        const merged = remote ?? defaultSettings(dataSource);
+        const merged = normalizeSettings(remote ?? defaultSettings(dataSource));
         const hydrated = pendingBounds.current === undefined
           ? merged
           : withBounds(merged, pendingBounds.current);
@@ -100,5 +118,26 @@ export function useGraphSettings(dataSource: GraphDataSource): {
     [ready, scheduleSave],
   );
 
-  return { settings, ready, error, updateBounds };
+  const updateTotalReturn = useCallback(
+    (changes: SecurityTotalReturnSettings) => {
+      const current = settingsRef.current;
+      if (current.dataSource !== GraphDataSource.Security) return;
+      if (
+        changes.totalReturnBaseValue !== undefined &&
+        !isValidTotalReturnBaseValue(changes.totalReturnBaseValue)
+      )
+        return;
+      const next = { ...current, ...changes };
+      settingsRef.current = next;
+      setSettings(next);
+      if (ready) scheduleSave(next);
+    },
+    [ready, scheduleSave],
+  );
+
+  const invalidTotalReturnBase =
+    settings.dataSource === GraphDataSource.Security &&
+    !isValidTotalReturnBaseValue(settings.totalReturnBaseValue);
+
+  return { settings, ready, error, invalidTotalReturnBase, updateBounds, updateTotalReturn };
 }

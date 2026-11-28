@@ -15,7 +15,9 @@ export function getSecurity(
     "SecurityGraphSettings.DataSource": String(settings.dataSource),
     "SecurityGraphSettings.PlotType": String(settings.plotType),
     "SecurityGraphSettings.AsTotalReturn": String(settings.asTotalReturn),
-  });
+        "SecurityGraphSettings.TotalReturnBaseValue": String(
+          settings.totalReturnBaseValue,
+        ),  });
   if (settings.bounds) {
     for (const [key, value] of Object.entries(settings.bounds)) {
       if (value !== null)
