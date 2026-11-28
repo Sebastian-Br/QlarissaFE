@@ -5,6 +5,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { SplitToggle } from "./ChartSettings";
 import { isValidTotalReturnBaseValue } from "@/lib/totalReturn";
 
 export const totalReturnHelp =
@@ -43,21 +44,17 @@ export function TotalReturnSettings({
   return (
     <div className="grid gap-2">
       <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={enabled}
-          aria-describedby={helpId}
-          disabled={disabled}
-          onClick={() => onEnabledChange(!enabled)}
-          className={`h-8 flex-1 rounded-lg border px-3 text-xs font-semibold transition-all focus-visible:border-sky-400 disabled:cursor-not-allowed disabled:opacity-50 ${
-            enabled
-              ? "border-sky-400 bg-sky-400 text-slate-950"
-              : "border-sky-200/15 bg-[#061d32] text-slate-300 hover:bg-sky-400/10 hover:text-sky-200"
-          }`}
-        >
-          As total returns
-        </button>
+        <div className="grid flex-1 gap-1.5">
+          <div className="text-xs font-medium text-slate-400">Display</div>
+          <SplitToggle
+            label="As total returns"
+            options={["Price", "Total return"]}
+            value={enabled ? 1 : 0}
+            disabled={disabled}
+            describedBy={helpId}
+            onChange={(next) => onEnabledChange(next === 1)}
+          />
+        </div>
         <Tooltip>
           <TooltipTrigger asChild>
             <button

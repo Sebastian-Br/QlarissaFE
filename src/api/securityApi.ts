@@ -12,19 +12,14 @@ export function getSecurity(
 ): Promise<Security> {
   const query = new URLSearchParams({
     id: String(id),
-    "SecurityGraphSettings.DataSource": String(settings.dataSource),
-    "SecurityGraphSettings.PlotType": String(settings.plotType),
-    "SecurityGraphSettings.AsTotalReturn": String(settings.asTotalReturn),
-        "SecurityGraphSettings.TotalReturnBaseValue": String(
-          settings.totalReturnBaseValue,
-        ),  });
+    asTotalReturn: String(settings.asTotalReturn),
+    totalReturnBaseValue: String(settings.totalReturnBaseValue),
+  });
   if (settings.bounds) {
     for (const [key, value] of Object.entries(settings.bounds)) {
-      if (value !== null)
-        query.set(`SecurityGraphSettings.Bounds.${key}`, String(value));
+      if (value !== null && value !== undefined) query.set(key, String(value));
     }
-  }
-  const url = `${BASE_URL}/api/Security/Get?${query}`;
+  }  const url = `${BASE_URL}/api/Security/Get?${query}`;
   return sharedRequest(
     `security:${query}`,
     async () => {
