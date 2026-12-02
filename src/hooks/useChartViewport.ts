@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type Dispatch,
   type RefObject,
@@ -10,12 +9,19 @@ import {
 } from "react";
 import { clientToPlotX, PLOT } from "@/lib/chart/plot";
 
+export interface ChartPointerPosition {
+  x: number;
+  y: number;
+  bounds: DOMRect;
+}
+
 export interface ChartViewportControls {
   pan: number;
   setPan: Dispatch<SetStateAction<number>>;
   pointCount: number;
   maxPan: number;
-  pointerPositionRef: RefObject<{ x: number; y: number } | null>;
+  pointerPosition: ChartPointerPosition | null;
+  setPointerPosition: Dispatch<SetStateAction<ChartPointerPosition | null>>;
 }
 
 export function useChartViewport<T>({
@@ -29,7 +35,7 @@ export function useChartViewport<T>({
 }): ChartViewportControls & { visibleItems: T[] } {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
-  const pointerPositionRef = useRef<{ x: number; y: number } | null>(null);
+  const [pointerPosition, setPointerPosition] = useState<ChartPointerPosition | null>(null);
   const pointCount = items.length
     ? Math.min(items.length, Math.max(2, Math.ceil(items.length / zoom)))
     : 0;
@@ -46,7 +52,6 @@ export function useChartViewport<T>({
       event.preventDefault();
       event.stopPropagation();
       if (!items.length) return;
-      pointerPositionRef.current = { x: event.clientX, y: event.clientY };
       const factor = event.deltaY > 0 ? 0.75 : 1.33;
       const nextZoom = Math.max(1, Math.min(32, zoom * factor));
       const nextCount = Math.min(
@@ -54,6 +59,7 @@ export function useChartViewport<T>({
         Math.max(2, Math.ceil(items.length / nextZoom)),
       );
       const box = chartRef.current?.getBoundingClientRect();
+      if (box) setPointerPosition({ x: event.clientX, y: event.clientY, bounds: box });
       const plotX = box
         ? clientToPlotX(box, event.clientX)
         : PLOT.left + PLOT.width / 2;
@@ -98,6 +104,7 @@ export function useChartViewport<T>({
     setPan,
     pointCount,
     maxPan,
-    pointerPositionRef,
+    pointerPosition,
+    setPointerPosition,
   };
 }

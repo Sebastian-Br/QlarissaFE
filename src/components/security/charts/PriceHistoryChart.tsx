@@ -208,16 +208,6 @@ export function PriceHistoryChart({
   } | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const chart = chartRef.current;
-    if (!chart) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setChartWidth(entry.contentRect.width);
-    });
-    observer.observe(chart);
-    return () => observer.disconnect();
-  }, []);
-
   const indexAtPlotX = useCallback(
     (plotX: number, items: DailyPrice[]) =>
       nearestDateIndexAtPlotX(items, plotX),
@@ -229,7 +219,22 @@ export function PriceHistoryChart({
     indexAtPlotX,
   });
   const { visibleItems: visibleHistory, setPan } = viewport;
+  const { setPointerPosition } = viewport;
   const cagr = useMemo(() => calculateVisibleCagr(visibleHistory), [visibleHistory]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setChartWidth(entry.contentRect.width);
+      const bounds = chart.getBoundingClientRect();
+      setPointerPosition((current) =>
+        current ? { ...current, bounds } : null,
+      );
+    });
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [setPointerPosition]);
 
   useEffect(() => {
     if (
@@ -338,9 +343,8 @@ export function PriceHistoryChart({
   }, [plotPoints, selected]);
 
   const getHover = useCallback(
-    (clientX: number, clientY: number): PriceHover | null => {
-      const box = chartRef.current?.getBoundingClientRect();
-      if (!box || !plotPoints.length) return null;
+    (clientX: number, clientY: number, box: DOMRect): PriceHover | null => {
+      if (!plotPoints.length) return null;
       if (hoverBehavior === "never") return null;
       if (!isInsidePlot(box, clientX, clientY)) return null;
       const cursorX = clientToPlotX(box, clientX);
@@ -370,7 +374,7 @@ export function PriceHistoryChart({
     ],
   );
 
-  const { hovered, setHovered, pointerHandlers } = useChartPointer<PriceHover>({
+  const { hovered, pointerHandlers } = useChartPointer<PriceHover>({
     viewport,
     axisWidth,
     getHover,
@@ -384,12 +388,6 @@ export function PriceHistoryChart({
       ),
   });
 
-  useEffect(() => {
-    const pointerPosition = viewport.pointerPositionRef.current;
-    if (pointerPosition)
-      setHovered(getHover(pointerPosition.x, pointerPosition.y));
-  }, [getHover, setHovered, viewport.pointerPositionRef]);
-
   const surfaceHandlers = {
     ...pointerHandlers,
     onPointerLeave: () => {
@@ -399,8 +397,7 @@ export function PriceHistoryChart({
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
       if (isChartOverlay(event.target)) {
-        viewport.pointerPositionRef.current = null;
-        setHovered(null);
+        setPointerPosition(null);
         setCursorPlot(null);
         setCursorPixel(null);
         return;

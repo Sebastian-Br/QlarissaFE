@@ -71,22 +71,26 @@ export function DividendPayoutChart({
   const [chartWidth, setChartWidth] = useState(0);
   const chartRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const chart = chartRef.current;
-    if (!chart) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setChartWidth(entry.contentRect.width),
-    );
-    observer.observe(chart);
-    return () => observer.disconnect();
-  }, [isExpanded]);
-
   const filteredPayouts = useMemo(
     () => filterByDateBounds(history, (payout) => payout.payoutDate, startDate, endDate),
     [endDate, history, startDate],
   );
   const viewport = useChartViewport({ items: filteredPayouts, chartRef });
-  const { visibleItems: visiblePayouts, setPan } = viewport;
+  const { visibleItems: visiblePayouts, setPan, setPointerPosition } = viewport;
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setChartWidth(entry.contentRect.width);
+      const bounds = chart.getBoundingClientRect();
+      setPointerPosition((current) =>
+        current ? { ...current, bounds } : null,
+      );
+    });
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [isExpanded, setPointerPosition]);
 
   const amounts = visiblePayouts.map((payout) => payout.payoutAmount);
   const positiveAmounts = amounts.filter((amount) => amount > 0);
@@ -130,9 +134,8 @@ export function DividendPayoutChart({
         };
       });
 
-  const getHover = (clientX: number): DividendHover | null => {
-    const box = chartRef.current?.getBoundingClientRect();
-    if (!box || !visiblePayouts.length) return null;
+  const getHover = (clientX: number, _clientY: number, box: DOMRect): DividendHover | null => {
+    if (!visiblePayouts.length) return null;
     const chartX = clientToPlotX(box, clientX);
     const hoveredTimestamp =
       calendarStart + ((chartX - PLOT.left) / PLOT.width) * calendarRange;
