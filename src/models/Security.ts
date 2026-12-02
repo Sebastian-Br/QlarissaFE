@@ -27,6 +27,12 @@ export interface DailyPrice {
   date: string;
 }
 
+export interface TotalReturnPoint {
+  date: string;
+  value: number;
+  average: number;
+}
+
 export interface DividendPayout {
   id: number;
   payoutDate: string;
@@ -44,6 +50,7 @@ export interface PubliclyTradedSecurityBase extends SecurityBase {
   exchangeShortName: string;
   symbol: string;
   priceHistory: DailyPrice[];
+  priceHistoryAsTotalReturns?: TotalReturnPoint[];
   price: number;
   priceLastUpdatedTime: string;
   lastCompleteUpdateTime: string;

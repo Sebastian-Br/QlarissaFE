@@ -25,6 +25,7 @@ import {
   nearestDateIndexAtPlotX,
 } from "@/lib/chart/timeAxis";
 import { getPriceChartHistory } from "@/lib/chart/dateBounds";
+import { calculateVisibleCagr } from "@/lib/chart/cagr";
 import {
   axisNumberFormatter,
   formatDate,
@@ -52,8 +53,11 @@ import {
   HoverBehaviorSelector,
   type ChartSettingsLabels,
 } from "./ChartSettings";
+import { formatTickValue, roundTickValue } from "@/lib/axisTicks";
+import { TotalReturnSettings } from "./TotalReturnSettings";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import type { useGraphSettings } from "@/hooks/useGraphSettings";
+import { GraphDataSource } from "@/models/GraphSettings";
 
 const priceChartLabels: ChartSettingsLabels = {
   startDate: "Chart start date",
@@ -61,6 +65,12 @@ const priceChartLabels: ChartSettingsLabels = {
   cardDistance: "Price card distance",
   logScale: "Toggle logarithmic scale",
 };
+
+const cagrFormatter = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 interface PriceHover extends HoverAnchor {
   point: DailyPrice;
@@ -80,6 +90,7 @@ const isChartOverlay = (target: EventTarget) =>
 
 const PriceSeries = memo(function PriceSeries({
   name,
+  asTotalReturn,
   path,
   dynamicRadiusPercent,
   cursorPixel,
@@ -91,6 +102,7 @@ const PriceSeries = memo(function PriceSeries({
   selected,
 }: {
   name: string;
+  asTotalReturn: boolean;
   path: string;
   dynamicRadiusPercent: number;
   cursorPixel: { x: number; y: number; chartHeight: number } | null;
@@ -113,7 +125,7 @@ const PriceSeries = memo(function PriceSeries({
       viewBox="0 0 100 100"
       preserveAspectRatio="none"
       role="img"
-      aria-label={`${name} price history chart`}
+      aria-label={`${name} ${asTotalReturn ? "total return" : "price history"} chart`}
       className="pointer-events-none h-full w-full overflow-visible"
     >
       <ChartGridLines yTicks={yTicks} />
@@ -160,17 +172,23 @@ export function PriceHistoryChart({
   priceHistory,
   livePriceDate,
   graphSettings,
+  asTotalReturn,
 }: {
   security: PubliclyTradedSecurityBase;
   priceHistory: DailyPrice[];
   livePriceDate: string | null;
   graphSettings: ReturnType<typeof useGraphSettings>;
+  /** Whether priceHistory holds total-return values (no OHLC data) rather than prices. */
+  asTotalReturn: boolean;
 }) {
   const profile = useDeviceProfile();
   const [logScale, setLogScale] = useDisplaySetting(profile, "chart.security.logScale");
   const [cardDistance, setCardDistance] = useDisplaySetting(profile, "chart.security.cardDistance");
   const [hoverBehavior, setHoverBehavior] = useDisplaySetting(profile, "chart.security.hover.behavior");
   const [dynamicRadius, setDynamicRadius] = useDisplaySetting(profile, "chart.security.hover.dynamicRadius");
+  const securitySettings = graphSettings.settings.dataSource === GraphDataSource.Security
+    ? graphSettings.settings
+    : null;
   const startDate = graphSettings.settings.bounds?.startDate ?? "";
   const endDate = graphSettings.settings.bounds?.endDate ?? "";
   const filteredHistory = useMemo(
@@ -190,16 +208,6 @@ export function PriceHistoryChart({
   } | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const chart = chartRef.current;
-    if (!chart) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setChartWidth(entry.contentRect.width);
-    });
-    observer.observe(chart);
-    return () => observer.disconnect();
-  }, []);
-
   const indexAtPlotX = useCallback(
     (plotX: number, items: DailyPrice[]) =>
       nearestDateIndexAtPlotX(items, plotX),
@@ -211,6 +219,22 @@ export function PriceHistoryChart({
     indexAtPlotX,
   });
   const { visibleItems: visibleHistory, setPan } = viewport;
+  const { setPointerPosition } = viewport;
+  const cagr = useMemo(() => calculateVisibleCagr(visibleHistory), [visibleHistory]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setChartWidth(entry.contentRect.width);
+      const bounds = chart.getBoundingClientRect();
+      setPointerPosition((current) =>
+        current ? { ...current, bounds } : null,
+      );
+    });
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [setPointerPosition]);
 
   useEffect(() => {
     if (
@@ -287,28 +311,30 @@ export function PriceHistoryChart({
     return canUseLog
       ? [0, 0.33, 0.66, 1].map((ratio, index) => {
           const rawValue = Math.exp(min + (max - min) * ratio);
-          const value =
-            index === 0 ? minValue : Math.max(1, Math.round(rawValue));
+          const value = asTotalReturn
+            ? index === 0 ? minValue : roundTickValue(rawValue)
+            : index === 0 ? minValue : Math.max(1, Math.round(rawValue));
           return {
             ratio,
             value,
-            label:
-              index === 0
+            label: asTotalReturn
+              ? formatTickValue(value)
+              : index === 0
                 ? numberFormatter.format(value)
                 : axisNumberFormatter.format(value),
             position: Math.max(PLOT.top, Math.min(PLOT.bottom, toY(value))),
           };
         })
       : [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-          const value = Math.round(max * ratio);
+          const value = asTotalReturn ? roundTickValue(max * ratio) : Math.round(max * ratio);
           return {
             ratio,
             value,
-            label: axisNumberFormatter.format(value),
+            label: asTotalReturn ? formatTickValue(value) : axisNumberFormatter.format(value),
             position: toY(value),
           };
         });
-  }, [scale]);
+  }, [scale, asTotalReturn]);
 
   const selectedPoint = useMemo(() => {
     if (!selected) return null;
@@ -317,9 +343,8 @@ export function PriceHistoryChart({
   }, [plotPoints, selected]);
 
   const getHover = useCallback(
-    (clientX: number, clientY: number): PriceHover | null => {
-      const box = chartRef.current?.getBoundingClientRect();
-      if (!box || !plotPoints.length) return null;
+    (clientX: number, clientY: number, box: DOMRect): PriceHover | null => {
+      if (!plotPoints.length) return null;
       if (hoverBehavior === "never") return null;
       if (!isInsidePlot(box, clientX, clientY)) return null;
       const cursorX = clientToPlotX(box, clientX);
@@ -349,7 +374,7 @@ export function PriceHistoryChart({
     ],
   );
 
-  const { hovered, setHovered, pointerHandlers } = useChartPointer<PriceHover>({
+  const { hovered, pointerHandlers } = useChartPointer<PriceHover>({
     viewport,
     axisWidth,
     getHover,
@@ -363,12 +388,6 @@ export function PriceHistoryChart({
       ),
   });
 
-  useEffect(() => {
-    const pointerPosition = viewport.pointerPositionRef.current;
-    if (pointerPosition)
-      setHovered(getHover(pointerPosition.x, pointerPosition.y));
-  }, [getHover, setHovered, viewport.pointerPositionRef]);
-
   const surfaceHandlers = {
     ...pointerHandlers,
     onPointerLeave: () => {
@@ -378,8 +397,7 @@ export function PriceHistoryChart({
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
       if (isChartOverlay(event.target)) {
-        viewport.pointerPositionRef.current = null;
-        setHovered(null);
+        setPointerPosition(null);
         setCursorPlot(null);
         setCursorPixel(null);
         return;
@@ -437,54 +455,29 @@ export function PriceHistoryChart({
   );
 
   return (
-    <section>
+    <section className="relative">
       <ChartSurface chartRef={chartRef} handlers={surfaceHandlers}>
+        <div className="pointer-events-none absolute left-4 right-16 top-4 z-10 flex items-start justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-100 sm:text-xl">
+            {asTotalReturn ? "Total returns" : "Prices"}
+          </h2>
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-sky-200/20 bg-[#08243d]/95 px-3 py-1.5 shadow-lg">
+            <span className="text-xs font-medium text-slate-400">CAGR</span>
+            <span className="truncate text-sm font-semibold text-slate-100">
+              {cagr === null ? "N/A" : cagrFormatter.format(cagr)}
+            </span>
+          </div>
+        </div>
         <ChartSettingsButton
           label="Toggle chart settings"
           expanded={showSettings}
           onToggle={() => setShowSettings((current) => !current)}
         />
-        {showSettings && (
-          <ChartSettingsPanel
-            labels={priceChartLabels}
-            startDate={startDate}
-            endDate={endDate}
-            cardDistance={cardDistance}
-            logScale={logScale}
-            liveUpdateWarning
-            onStartDateChange={(value) => {
-              setPan(0);
-              graphSettings.updateBounds({
-                startDate: value || null,
-                endDate: endDate || null,
-                start: graphSettings.settings.bounds?.start ?? null,
-                end: graphSettings.settings.bounds?.end ?? null,
-              });
-            }}
-            onEndDateChange={(value) => {
-              setPan(0);
-              graphSettings.updateBounds({
-                startDate: startDate || null,
-                endDate: value || null,
-                start: graphSettings.settings.bounds?.start ?? null,
-                end: graphSettings.settings.bounds?.end ?? null,
-              });
-            }}
-            onCardDistanceChange={setCardDistance}
-            onLogScaleToggle={() => setLogScale(!logScale)}
-          >
-            <HoverBehaviorSelector
-              behavior={hoverBehavior}
-              dynamicRadius={dynamicRadius}
-              onBehaviorChange={setHoverBehavior}
-              onDynamicRadiusChange={setDynamicRadius}
-            />
-          </ChartSettingsPanel>
-        )}
         {visibleHistory.length > 1 ? (
           <>
             <PriceSeries
               name={security.name}
+              asTotalReturn={asTotalReturn}
               path={path}
               dynamicRadiusPercent={dynamicRadius}
               cursorPixel={cursorPixel}
@@ -518,12 +511,16 @@ export function PriceHistoryChart({
                   {formatDate(selected.point.date)}
                 </p>
                 <p className="font-semibold text-white">
-                  {formatPrice(selected.point.average, security)}
+                  {asTotalReturn
+                    ? numberFormatter.format(selected.point.average)
+                    : formatPrice(selected.point.average, security)}
                 </p>
-                <p className="text-[10px] text-slate-400">
-                  High {formatPrice(selected.point.high, security)} · Low{" "}
-                  {formatPrice(selected.point.low, security)}
-                </p>
+                {!asTotalReturn && (
+                  <p className="text-[10px] text-slate-400">
+                    High {formatPrice(selected.point.high, security)} · Low{" "}
+                    {formatPrice(selected.point.low, security)}
+                  </p>
+                )}
               </div>
             )}
           </>
@@ -541,6 +538,59 @@ export function PriceHistoryChart({
           </div>
         )}
       </ChartSurface>
+      {showSettings && (
+        <ChartSettingsPanel
+          labels={priceChartLabels}
+          startDate={startDate}
+          endDate={endDate}
+          cardDistance={cardDistance}
+          logScale={logScale}
+          liveUpdateWarning
+          fitContent
+          onStartDateChange={(value) => {
+            setPan(0);
+            graphSettings.updateBounds({
+              startDate: value || null,
+              endDate: endDate || null,
+              start: graphSettings.settings.bounds?.start ?? null,
+              end: graphSettings.settings.bounds?.end ?? null,
+            });
+          }}
+          onEndDateChange={(value) => {
+            setPan(0);
+            graphSettings.updateBounds({
+              startDate: startDate || null,
+              endDate: value || null,
+              start: graphSettings.settings.bounds?.start ?? null,
+              end: graphSettings.settings.bounds?.end ?? null,
+            });
+          }}
+          onCardDistanceChange={setCardDistance}
+          onLogScaleToggle={() => setLogScale(!logScale)}
+        >
+          {securitySettings && (
+            <TotalReturnSettings
+              enabled={securitySettings.asTotalReturn}
+              baseValue={securitySettings.totalReturnBaseValue}
+              disabled={!graphSettings.ready}
+              onEnabledChange={(enabled) => {
+                setSelected(null);
+                graphSettings.updateTotalReturn({ asTotalReturn: enabled });
+              }}
+              onBaseValueChange={(value) => {
+                setSelected(null);
+                graphSettings.updateTotalReturn({ totalReturnBaseValue: value });
+              }}
+            />
+          )}
+          <HoverBehaviorSelector
+            behavior={hoverBehavior}
+            dynamicRadius={dynamicRadius}
+            onBehaviorChange={setHoverBehavior}
+            onDynamicRadiusChange={setDynamicRadius}
+          />
+        </ChartSettingsPanel>
+      )}
     </section>
   );
 }

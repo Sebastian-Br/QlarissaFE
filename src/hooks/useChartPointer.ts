@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useMemo, useRef, type PointerEvent } from "react";
 import type { ChartViewportControls } from "./useChartViewport";
 
 const CLICK_DISTANCE_PX = 5;
@@ -11,30 +11,32 @@ export function useChartPointer<H>({
 }: {
   viewport: ChartViewportControls;
   axisWidth: number;
-  getHover: (clientX: number, clientY: number) => H | null;
+  getHover: (clientX: number, clientY: number, bounds: DOMRect) => H | null;
   onTap?: (hover: H | null) => void;
 }) {
-  const [hovered, setHovered] = useState<H | null>(null);
   const dragRef = useRef<{ x: number; pan: number } | null>(null);
-  const { pointerPositionRef, setPan, pointCount, maxPan, pan } = viewport;
+  const { pointerPosition, setPointerPosition, setPan, pointCount, maxPan, pan } = viewport;
+  const hovered = useMemo(
+    () => pointerPosition
+      ? getHover(pointerPosition.x, pointerPosition.y, pointerPosition.bounds)
+      : null,
+    [getHover, pointerPosition],
+  );
 
-  const updateHover = (event: PointerEvent<HTMLDivElement>) => {
-    pointerPositionRef.current = { x: event.clientX, y: event.clientY };
-    const next = getHover(event.clientX, event.clientY);
-    setHovered(next);
-    return next;
+  const updatePointer = (event: PointerEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    setPointerPosition({ x: event.clientX, y: event.clientY, bounds });
+    return bounds;
   };
 
   return {
     hovered,
-    setHovered,
     pointerHandlers: {
       onPointerLeave: () => {
-        pointerPositionRef.current = null;
-        setHovered(null);
+        setPointerPosition(null);
       },
       onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
-        updateHover(event);
+        updatePointer(event);
         if (!dragRef.current) return;
         const pointDelta = Math.round(
           ((event.clientX - dragRef.current.x) / axisWidth) * (pointCount - 1),
@@ -45,13 +47,14 @@ export function useChartPointer<H>({
       },
       onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
         event.preventDefault();
-        updateHover(event);
+        updatePointer(event);
         dragRef.current = { x: event.clientX, pan };
         event.currentTarget.setPointerCapture(event.pointerId);
       },
       onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
         event.preventDefault();
-        const next = updateHover(event);
+        const bounds = updatePointer(event);
+        const next = getHover(event.clientX, event.clientY, bounds);
         const wasClick =
           dragRef.current &&
           Math.abs(event.clientX - dragRef.current.x) < CLICK_DISTANCE_PX;

@@ -43,6 +43,7 @@ interface GraphSettingsBase {
 export interface SecurityGraphSettings extends GraphSettingsBase {
   dataSource: typeof GraphDataSource.Security;
   asTotalReturn: boolean;
+  totalReturnBaseValue: number;
 }
 
 export interface DividendPayoutGraphSettings extends GraphSettingsBase {

@@ -26,17 +26,17 @@ test("security request sends all current settings as nested query values", async
       dataSource: 0,
       plotType: 3,
       asTotalReturn: false,
+      totalReturnBaseValue: 250,
       bounds: { startDate: "2025-01-01", endDate: null, start: 0, end: 42.5 },
     });
     const query = new URL(requestUrl, "http://localhost").searchParams;
     assert.deepEqual(Object.fromEntries(query), {
       id: "42",
-      "SecurityGraphSettings.DataSource": "0",
-      "SecurityGraphSettings.PlotType": "3",
-      "SecurityGraphSettings.AsTotalReturn": "false",
-      "SecurityGraphSettings.Bounds.startDate": "2025-01-01",
-      "SecurityGraphSettings.Bounds.start": "0",
-      "SecurityGraphSettings.Bounds.end": "42.5",
+      "asTotalReturn": "false",
+      "totalReturnBaseValue": "250",
+      "startDate": "2025-01-01",
+      "start": "0",
+      "end": "42.5",
     });
   } finally {
     delete globalThis.securityTestFetch;
@@ -46,7 +46,7 @@ test("security request sends all current settings as nested query values", async
 test("pending requests share only identical settings and detach aborted callers", async () => {
   const pending = [];
   globalThis.securityTestFetch = (url) => new Promise((resolve) => pending.push({ url, resolve }));
-  const settings = { dataSource: 0, plotType: 0, asTotalReturn: true, bounds: null };
+  const settings = { dataSource: 0, plotType: 0, asTotalReturn: true, totalReturnBaseValue: 100, bounds: null };
   const controller = new AbortController();
   try {
     const first = getSecurity(42, settings, controller.signal);
@@ -62,9 +62,14 @@ test("pending requests share only identical settings and detach aborted callers"
     assert.equal((await changed).result, "bounded");
     assert.equal((await same).result, "unbounded");
     const query = new URL(pending[1].url, "http://localhost").searchParams;
-    assert.equal(query.get("SecurityGraphSettings.AsTotalReturn"), "true");
-    assert.equal(query.get("SecurityGraphSettings.Bounds.endDate"), "2024-12-31");
-    assert.equal(query.has("SecurityGraphSettings.Bounds.startDate"), false);
+    assert.equal(query.get("totalReturnBaseValue"), "100");
+    const rebased = getSecurity(42, { ...settings, totalReturnBaseValue: 50 });
+    assert.equal(pending.length, 3);
+    pending[2].resolve(Response.json({ id: 42 }));
+    await rebased;
+    assert.equal(query.get("asTotalReturn"), "true");
+    assert.equal(query.get("endDate"), "2024-12-31");
+    assert.equal(query.has("startDate"), false);
   } finally {
     delete globalThis.securityTestFetch;
   }
@@ -74,7 +79,7 @@ test("security requests surface unsuccessful responses", async () => {
   globalThis.securityTestFetch = async () => new Response(null, { status: 500 });
   try {
     await assert.rejects(getSecurity(42, {
-      dataSource: 0, plotType: 0, asTotalReturn: false, bounds: null,
+      dataSource: 0, plotType: 0, asTotalReturn: false, totalReturnBaseValue: 100, bounds: null,
     }), /Unable to load security/);
   } finally {
     delete globalThis.securityTestFetch;

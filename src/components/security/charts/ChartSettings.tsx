@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LineChart, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 
 export type HoverBehavior = "never" | "always" | "dynamic";
 
@@ -69,6 +69,70 @@ export function HoverBehaviorSelector({
   );
 }
 
+export function SplitToggle({
+  label,
+  options,
+  value,
+  disabled,
+  describedBy,
+  onChange,
+}: {
+  label: string;
+  options: readonly [string, string];
+  value: 0 | 1;
+  disabled?: boolean;
+  describedBy?: string;
+  onChange: (value: 0 | 1) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-describedby={describedBy}
+      className="relative grid h-8 grid-cols-2 overflow-hidden rounded-lg border border-sky-200/15 bg-[#061d32]"
+    >
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-sky-400 transition-transform duration-300 ease-out motion-reduce:transition-none ${
+          value === 1 ? "translate-x-full" : "translate-x-0"
+        }`}
+      />
+      {options.map((option, index) => {
+        const selected = value === index;
+        return (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            disabled={disabled}
+            onClick={() => onChange(index as 0 | 1)}
+            onKeyDown={(event) => {
+              if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+                event.preventDefault();
+                const next = (index === 0 ? 1 : 0) as 0 | 1;
+                onChange(next);
+                const sibling = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(
+                  "[role=radio]",
+                )[next];
+                sibling?.focus();
+              }
+            }}
+            className={`relative z-10 text-xs font-semibold transition-colors duration-300 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-200 disabled:cursor-not-allowed disabled:opacity-50 ${
+              selected
+                ? "text-slate-950"
+                : "text-slate-300 hover:text-sky-200"
+            }`}
+          >
+            {option}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ChartSettingsButton({
   label,
   expanded,
@@ -110,6 +174,7 @@ export function ChartSettingsPanel({
   cardDistance,
   logScale,
   liveUpdateWarning,
+  fitContent,
   onStartDateChange,
   onEndDateChange,
   onCardDistanceChange,
@@ -122,6 +187,7 @@ export function ChartSettingsPanel({
   cardDistance: number;
   logScale: boolean;
   liveUpdateWarning?: boolean;
+  fitContent?: boolean;
   onStartDateChange: (value: string) => void;
   onEndDateChange: (value: string) => void;
   onCardDistanceChange: (value: number) => void;
@@ -132,7 +198,11 @@ export function ChartSettingsPanel({
     <div
       data-chart-overlay=""
       onPointerDown={(event) => event.stopPropagation()}
-      className="absolute right-4 top-14 z-50 grid max-h-[calc(100%-4.5rem)] w-56 max-w-[calc(100%-2rem)] touch-pan-y gap-3 overflow-y-auto rounded-xl border border-sky-200/20 bg-[#08243d]/95 p-4 shadow-2xl"
+      className={`absolute right-4 top-14 z-50 grid w-72 max-w-[calc(100%-2rem)] touch-pan-y gap-3 rounded-xl border border-sky-200/20 bg-[#08243d]/95 p-4 shadow-2xl ${
+        fitContent
+          ? ""
+          : "max-h-[calc(100%-4.5rem)] overflow-y-auto"
+      }`}
     >
       <label className="grid gap-1 text-xs font-medium text-slate-400">
         Start
@@ -175,16 +245,17 @@ export function ChartSettingsPanel({
         />
       </label>
       {children}
-      <button
-        type="button"
-        aria-label={labels.logScale}
-        aria-pressed={logScale}
-        onClick={onLogScaleToggle}
-        className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-sky-400 px-3 text-sm font-semibold text-slate-950"
-      >
-        <LineChart size={15} />
-        {logScale ? "Log" : "Linear"}
-      </button>
+      <div className="grid gap-1.5">
+        <div className="text-xs font-medium text-slate-400">Scale</div>
+        <SplitToggle
+          label={labels.logScale}
+          options={["Linear", "Log"]}
+          value={logScale ? 1 : 0}
+          onChange={(next) => {
+            if ((next === 1) !== logScale) onLogScaleToggle();
+          }}
+        />
+      </div>
     </div>
   );
 }

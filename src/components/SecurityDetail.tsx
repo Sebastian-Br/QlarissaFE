@@ -15,7 +15,14 @@ import { UpdatingOverlay } from "@/components/security/UpdatingOverlay";
 import { useLivePrices } from "@/hooks/useLivePrices";
 import { useGraphSettings } from "@/hooks/useGraphSettings";
 import { useSecurityWatchlists } from "@/hooks/useSecurityWatchlists";
-import { dateOnlyFromTimestamp, mergeLivePriceIntoHistory } from "@/lib/livePrices";
+import { dateOnlyFromTimestamp } from "@/lib/livePrices";
+import { mergeLiveUpdate } from "@/lib/liveSeries";
+import {
+  DEFAULT_TOTAL_RETURN_BASE_VALUE,
+  latestTotalReturnPoint,
+  totalReturnsToChartHistory,
+  type SeriesMode,
+} from "@/lib/totalReturn";
 import { GraphDataSource } from "@/models/GraphSettings";
 import {
   SecurityType,
@@ -28,6 +35,7 @@ export default function SecurityDetail() {
   const securityId = Number(id);
   const [security, setSecurity] = useState<Security | null>(null);
   const [graphHistory, setGraphHistory] = useState<DailyPrice[]>([]);
+  const [seriesMode, setSeriesMode] = useState<SeriesMode>({ kind: "price" });
   const [error, setError] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
@@ -40,11 +48,13 @@ export default function SecurityDetail() {
     security,
     securityId,
     setGraphHistory,
+    seriesMode,
   });
 
   useEffect(() => {
     setSecurity(null);
     setGraphHistory([]);
+    setSeriesMode({ kind: "price" });
     if (!Number.isInteger(securityId) || securityId < 1) {
       setError(true);
       return;
@@ -53,26 +63,37 @@ export default function SecurityDetail() {
   }, [securityId]);
 
   useEffect(() => {
-    if (!Number.isInteger(securityId) || securityId < 1 || !graphSettings.ready || !securitySettings)
+    if (!Number.isInteger(securityId) || securityId < 1 || !graphSettings.ready || !securitySettings || graphSettings.invalidTotalReturnBase)
       return;
     const controller = new AbortController();
     getSecurity(securityId, securitySettings, controller.signal)
       .then((loadedSecurity) => {
         if (controller.signal.aborted) return;
+        // Series, mode and anchor are derived from the same response so live updates never mix series.
+        const mode: SeriesMode = securitySettings.asTotalReturn
+          ? {
+              kind: "totalReturn",
+              anchor: latestTotalReturnPoint(loadedSecurity.priceHistoryAsTotalReturns),
+            }
+          : { kind: "price" };
+        const history = mode.kind === "totalReturn"
+          ? totalReturnsToChartHistory(loadedSecurity.priceHistoryAsTotalReturns)
+          : loadedSecurity.priceHistory ?? [];
         setSecurity(loadedSecurity);
+        setSeriesMode(mode);
         setError(false);
         const latest = latestLiveUpdateRef.current;
         const date = latest ? dateOnlyFromTimestamp(latest.timestamp) : null;
         setGraphHistory(latest && date && latest.symbol.toUpperCase() === loadedSecurity.symbol.toUpperCase()
-          ? mergeLivePriceIntoHistory(loadedSecurity.priceHistory ?? [], latest, date)
-          : loadedSecurity.priceHistory ?? []);
+          ? mergeLiveUpdate(history, mode, latest, date)
+          : history);
       })
       .catch((cause) => {
         if (!controller.signal.aborted && !(cause instanceof DOMException && cause.name === "AbortError"))
           setError(true);
       });
     return () => controller.abort();
-  }, [securityId, graphSettings.ready, securitySettings, latestLiveUpdateRef]);
+  }, [securityId, graphSettings.ready, graphSettings.invalidTotalReturnBase, securitySettings, latestLiveUpdateRef]);
 
   const handleUpdate = async () => {
     if (isUpdating) return;
@@ -114,7 +135,23 @@ export default function SecurityDetail() {
             Dashboard
           </Link>
         </header>
-        {!security && !error && !graphSettings.error && (
+        {graphSettings.invalidTotalReturnBase && (
+          <div role="alert" className="mx-auto mt-10 max-w-xl rounded-xl border border-rose-400/40 bg-rose-950/30 p-5 text-center">
+            <Info className="mx-auto text-rose-300" size={24} />
+            <h1 className="mt-3 text-lg font-semibold text-white">Invalid total return base value</h1>
+            <p className="mt-2 text-sm text-slate-300">
+              The saved base value ({String(securitySettings?.totalReturnBaseValue)}) must be a number greater than 0.
+            </p>
+            <button
+              type="button"
+              onClick={() => graphSettings.updateTotalReturn({ totalReturnBaseValue: DEFAULT_TOTAL_RETURN_BASE_VALUE })}
+              className="mt-4 rounded-lg border border-sky-400 px-4 py-2 text-sm font-semibold text-sky-200 transition-colors hover:bg-sky-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400"
+            >
+              Reset base value to 100
+            </button>
+          </div>
+        )}
+        {!security && !error && !graphSettings.error && !graphSettings.invalidTotalReturnBase && (
           <div className="grid min-h-[65vh] place-items-center">
             <div className="text-center">
               <RefreshCw
@@ -167,6 +204,7 @@ export default function SecurityDetail() {
               security={security}
               priceHistory={graphHistory}
               graphSettings={graphSettings}
+              asTotalReturn={seriesMode.kind === "totalReturn"}
               livePriceDate={
                 liveTimestamp ? dateOnlyFromTimestamp(liveTimestamp) : null
               }
