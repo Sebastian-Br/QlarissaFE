@@ -45,6 +45,7 @@ import {
 import {
   ChartCrosshair,
   ChartHoverLabels,
+  ChartPointMarker,
   type HoverAnchor,
 } from "./ChartHover";
 import {
@@ -99,7 +100,6 @@ const PriceSeries = memo(function PriceSeries({
   yTicks,
   yearTicks,
   tickLabels,
-  selected,
 }: {
   name: string;
   asTotalReturn: boolean;
@@ -111,7 +111,6 @@ const PriceSeries = memo(function PriceSeries({
   yTicks: { ratio: number; position: number }[];
   yearTicks: TimeAxis["yearTicks"];
   tickLabels: TimeAxis["tickLabels"];
-  selected: { x: number; y: number } | null;
 }) {
   const circlePixelRadius =
     cursorPixel
@@ -137,16 +136,6 @@ const PriceSeries = memo(function PriceSeries({
         vectorEffect="non-scaling-stroke"
       />
       <ChartTimeTicks yearTicks={yearTicks} tickLabels={tickLabels} />
-      {selected && (
-        <circle
-          cx={selected.x}
-          cy={selected.y}
-          r="1.55"
-          fill="#7dd3fc"
-          style={{ filter: "drop-shadow(0 0 8px #38bdf8)" }}
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
     </svg>
     {showDynamicCircle && cursorPixel && (
       <div
@@ -201,6 +190,7 @@ export function PriceHistoryChart({
   const [showSettings, setShowSettings] = useState(false);
   const [selected, setSelected] = useState<PriceHover | null>(null);
   const [chartWidth, setChartWidth] = useState(0);
+  const [chartSize, setChartSize] = useState<{ width: number; height: number } | null>(null);
   const [cursorPixel, setCursorPixel] = useState<{
     x: number;
     y: number;
@@ -228,6 +218,7 @@ export function PriceHistoryChart({
     const observer = new ResizeObserver(([entry]) => {
       setChartWidth(entry.contentRect.width);
       const bounds = chart.getBoundingClientRect();
+      setChartSize({ width: bounds.width, height: bounds.height });
       setPointerPosition((current) =>
         current ? { ...current, bounds } : null,
       );
@@ -341,6 +332,10 @@ export function PriceHistoryChart({
     const plot = plotPoints.find((item) => item.point.id === selected.point.id);
     return plot ? { x: plot.x, y: plot.y } : null;
   }, [plotPoints, selected]);
+  const selectedAnchor =
+    selectedPoint && chartSize
+      ? hoverAnchor(chartSize, selectedPoint.x, selectedPoint.y)
+      : null;
 
   const getHover = useCallback(
     (clientX: number, clientY: number, box: DOMRect): PriceHover | null => {
@@ -486,10 +481,15 @@ export function PriceHistoryChart({
               yTicks={yTicks}
               yearTicks={yearTicks}
               tickLabels={tickLabels}
-              selected={selectedPoint}
             />
+            {selected && selectedAnchor && (
+              <ChartPointMarker key={selected.point.id} anchor={selectedAnchor} selected />
+            )}
             {hovered && visibleIds.has(hovered.point.id) && (
-              <ChartCrosshair anchor={hovered} showMarker />
+              <ChartCrosshair
+                anchor={hovered}
+                showMarker={hovered.point.id !== selected?.point.id}
+              />
             )}
             {hovered && hoveredDate && (
               <ChartHoverLabels
@@ -502,10 +502,10 @@ export function PriceHistoryChart({
               />
             )}
             {axisLabels}
-            {selected && (
+            {selected && selectedAnchor && (
               <div
                 className="pointer-events-none absolute z-10 min-w-[132px] -translate-x-1/2 -translate-y-full rounded-lg border border-sky-200/20 bg-[#08243d]/80 px-2.5 py-2 opacity-90 shadow-xl"
-                style={{ left: selected.x, top: Math.max(76, selected.y - 8) }}
+                style={{ left: selectedAnchor.x, top: Math.max(76, selectedAnchor.y - 8) }}
               >
                 <p className="text-[10px] text-slate-400">
                   {formatDate(selected.point.date)}

@@ -12,6 +12,28 @@ export interface HoverAnchor {
 const HOVER_CARD_MIN_LEFT_PX = 54;
 const HOVER_CARD_RIGHT_INSET_PX = 48;
 
+export function ChartPointMarker({
+  anchor,
+  selected = false,
+}: {
+  anchor: Pick<HoverAnchor, "x" | "y">;
+  selected?: boolean;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2"
+      style={{ left: anchor.x, top: anchor.y }}
+    >
+      <div
+        className={`h-2 w-2 rounded-full border border-sky-100 bg-sky-300 shadow-[0_0_10px_3px_rgba(56,189,248,0.75)] ${
+          selected ? "motion-reduce:scale-[1.6] motion-safe:animate-[chart-point-select_400ms_cubic-bezier(0.22,1,0.36,1)_both]" : ""
+        }`}
+      />
+    </div>
+  );
+}
+
 export function ChartCrosshair({
   anchor,
   showMarker = false,
@@ -22,11 +44,7 @@ export function ChartCrosshair({
   return (
     <>
       {showMarker && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute z-10 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-sky-100 bg-sky-300 shadow-[0_0_10px_3px_rgba(56,189,248,0.75)]"
-          style={{ left: anchor.x, top: anchor.y }}
-        />
+        <ChartPointMarker anchor={anchor} />
       )}
       <div
         aria-hidden="true"

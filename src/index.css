@@ -134,6 +134,11 @@ textarea::placeholder {
   100% { opacity: 0; transform: translateY(-22px) scale(1.05); }
 }
 
+@keyframes chart-point-select {
+  from { transform: scale(1); }
+  to { transform: scale(1.6); }
+}
+
 @keyframes movement-arrow-down {
   0% { opacity: 0; transform: translateY(-8px) scale(0.75); }
   25% { opacity: 1; }
