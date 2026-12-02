@@ -1,5 +1,4 @@
 import { useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
 
 const COLLAPSED_HEIGHT_PX = 72;
 const COLLAPSED_MASK =
@@ -10,7 +9,7 @@ export function BusinessSummary({ summary }: { summary: string }) {
   const summaryRef = useRef<HTMLParagraphElement>(null);
 
   return (
-    <div className="mt-3 w-full max-w-4xl">
+    <div className="group mt-3 w-full max-w-4xl">
       <p
         id="business-summary"
         ref={summaryRef}
@@ -31,14 +30,13 @@ export function BusinessSummary({ summary }: { summary: string }) {
         aria-controls="business-summary"
         aria-expanded={isExpanded}
         onClick={() => setIsExpanded((expanded) => !expanded)}
-        className="mt-1 flex h-7 w-full items-center justify-center rounded-lg border border-sky-300/20 bg-slate-900/70 text-sky-300 transition-colors hover:bg-sky-400/15 hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/70"
+        className={`-ml-2 mt-1 cursor-pointer rounded px-2 py-0.5 text-sm font-medium text-sky-300 transition-[color,background-color,opacity] duration-200 hover:bg-sky-400/15 hover:text-sky-200 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300/70 motion-reduce:transition-none ${
+          isExpanded
+            ? ""
+            : "opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100"
+        }`}
       >
-        <ChevronDown
-          size={16}
-          className={`transition-transform duration-300 ease-in-out motion-reduce:transition-none ${
-            isExpanded ? "rotate-180" : ""
-          }`}
-        />
+        {isExpanded ? "Less" : "More"}
       </button>
     </div>
   );
