@@ -25,6 +25,7 @@ import {
   nearestDateIndexAtPlotX,
 } from "@/lib/chart/timeAxis";
 import { getPriceChartHistory } from "@/lib/chart/dateBounds";
+import { calculateVisibleCagr } from "@/lib/chart/cagr";
 import {
   axisNumberFormatter,
   formatDate,
@@ -64,6 +65,12 @@ const priceChartLabels: ChartSettingsLabels = {
   cardDistance: "Price card distance",
   logScale: "Toggle logarithmic scale",
 };
+
+const cagrFormatter = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 interface PriceHover extends HoverAnchor {
   point: DailyPrice;
@@ -222,6 +229,7 @@ export function PriceHistoryChart({
     indexAtPlotX,
   });
   const { visibleItems: visibleHistory, setPan } = viewport;
+  const cagr = useMemo(() => calculateVisibleCagr(visibleHistory), [visibleHistory]);
 
   useEffect(() => {
     if (
@@ -452,6 +460,17 @@ export function PriceHistoryChart({
   return (
     <section className="relative">
       <ChartSurface chartRef={chartRef} handlers={surfaceHandlers}>
+        <div className="pointer-events-none absolute left-4 right-16 top-4 z-10 flex items-start justify-between gap-2">
+          <h2 className="text-lg font-semibold text-slate-100 sm:text-xl">
+            {asTotalReturn ? "Total returns" : "Prices"}
+          </h2>
+          <div className="flex min-w-0 items-center gap-2 rounded-lg border border-sky-200/20 bg-[#08243d]/95 px-3 py-1.5 shadow-lg">
+            <span className="text-xs font-medium text-slate-400">CAGR</span>
+            <span className="truncate text-sm font-semibold text-slate-100">
+              {cagr === null ? "N/A" : cagrFormatter.format(cagr)}
+            </span>
+          </div>
+        </div>
         <ChartSettingsButton
           label="Toggle chart settings"
           expanded={showSettings}
