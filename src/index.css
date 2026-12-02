@@ -139,6 +139,12 @@ textarea::placeholder {
   to { transform: scale(1.6); }
 }
 
+@keyframes chart-card-select {
+  from { opacity: 0.65; transform: scale(0.82); }
+  75% { opacity: 1; transform: scale(1.03); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @keyframes movement-arrow-down {
   0% { opacity: 0; transform: translateY(-8px) scale(0.75); }
   25% { opacity: 1; }

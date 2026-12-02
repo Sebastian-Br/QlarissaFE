@@ -28,8 +28,6 @@ import { getPriceChartHistory } from "@/lib/chart/dateBounds";
 import { calculateVisibleCagr } from "@/lib/chart/cagr";
 import {
   axisNumberFormatter,
-  formatDate,
-  formatPrice,
   numberFormatter,
 } from "@/lib/formatting";
 import type {
@@ -46,6 +44,7 @@ import {
   ChartCrosshair,
   ChartHoverLabels,
   ChartPointMarker,
+  ChartSelectedPriceCard,
   type HoverAnchor,
 } from "./ChartHover";
 import {
@@ -483,7 +482,7 @@ export function PriceHistoryChart({
               tickLabels={tickLabels}
             />
             {selected && selectedAnchor && (
-              <ChartPointMarker key={selected.point.id} anchor={selectedAnchor} selected />
+              <ChartPointMarker key={`marker-${selected.point.id}`} anchor={selectedAnchor} selected />
             )}
             {hovered && visibleIds.has(hovered.point.id) && (
               <ChartCrosshair
@@ -499,29 +498,20 @@ export function PriceHistoryChart({
                 showTimeHoverCard={showTimeHoverCard}
                 chartWidth={chartWidth}
                 cardDistance={cardDistance}
+                showValueHoverCard={hovered.point.id !== selected?.point.id}
               />
             )}
             {axisLabels}
             {selected && selectedAnchor && (
-              <div
-                className="pointer-events-none absolute z-10 min-w-[132px] -translate-x-1/2 -translate-y-full rounded-lg border border-sky-200/20 bg-[#08243d]/80 px-2.5 py-2 opacity-90 shadow-xl"
-                style={{ left: selectedAnchor.x, top: Math.max(76, selectedAnchor.y - 8) }}
-              >
-                <p className="text-[10px] text-slate-400">
-                  {formatDate(selected.point.date)}
-                </p>
-                <p className="font-semibold text-white">
-                  {asTotalReturn
-                    ? numberFormatter.format(selected.point.average)
-                    : formatPrice(selected.point.average, security)}
-                </p>
-                {!asTotalReturn && (
-                  <p className="text-[10px] text-slate-400">
-                    High {formatPrice(selected.point.high, security)} · Low{" "}
-                    {formatPrice(selected.point.low, security)}
-                  </p>
-                )}
-              </div>
+              <ChartSelectedPriceCard
+                key={`card-${selected.point.id}`}
+                anchor={selectedAnchor}
+                chartWidth={chartSize?.width ?? chartWidth}
+                cardDistance={cardDistance}
+                point={selected.point}
+                security={security}
+                asTotalReturn={asTotalReturn}
+              />
             )}
           </>
         ) : (

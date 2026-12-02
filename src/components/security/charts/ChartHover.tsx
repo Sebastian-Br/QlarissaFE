@@ -1,4 +1,5 @@
-import { monthFormatter } from "@/lib/formatting";
+import { formatDate, monthFormatter, numberFormatter } from "@/lib/formatting";
+import type { DailyPrice, PubliclyTradedSecurityBase } from "@/models/Security";
 
 export interface HoverAnchor {
   x: number;
@@ -11,6 +12,53 @@ export interface HoverAnchor {
 
 const HOVER_CARD_MIN_LEFT_PX = 54;
 const HOVER_CARD_RIGHT_INSET_PX = 48;
+const CARD_SURFACE = "rounded-md border border-sky-200/20 bg-[#08243d]/80 text-white shadow-lg";
+
+export function ChartSelectedPriceCard({
+  anchor,
+  chartWidth,
+  cardDistance,
+  point,
+  security,
+  asTotalReturn,
+}: {
+  anchor: HoverAnchor;
+  chartWidth: number;
+  cardDistance: number;
+  point: DailyPrice;
+  security: PubliclyTradedSecurityBase;
+  asTotalReturn: boolean;
+}) {
+  const halfWidth = Math.min(64, chartWidth / 2);
+  const left = Math.min(chartWidth - halfWidth, Math.max(halfWidth, anchor.x));
+
+  return (
+    <div
+      className="pointer-events-none absolute z-20 w-28 max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-full"
+      style={{ left, top: Math.max(104, anchor.y - cardDistance) }}
+    >
+      <div className={`${CARD_SURFACE} origin-bottom px-2.5 py-2 motion-safe:animate-[chart-card-select_400ms_cubic-bezier(0.22,1,0.36,1)_both]`}>
+        <p className="text-xs text-slate-400">{formatDate(point.date)}</p>
+        <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-sm font-semibold">
+          <span>{!asTotalReturn && security.currency?.symbol}</span>{" "}
+          <span className="break-words text-right">{numberFormatter.format(point.average)}</span>
+        </p>
+        {!asTotalReturn && (
+          <div className="mt-1 text-xs text-slate-400">
+            <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+              <span>High</span>{" "}
+              <span className="break-words text-right">{numberFormatter.format(point.high)}</span>
+            </p>
+            <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+              <span>Low</span>{" "}
+              <span className="break-words text-right">{numberFormatter.format(point.low)}</span>
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function ChartPointMarker({
   anchor,
@@ -67,6 +115,7 @@ export function ChartHoverLabels({
   showTimeHoverCard,
   chartWidth,
   cardDistance,
+  showValueHoverCard = true,
 }: {
   anchor: HoverAnchor;
   date: Date;
@@ -74,6 +123,7 @@ export function ChartHoverLabels({
   showTimeHoverCard: boolean;
   chartWidth: number;
   cardDistance: number;
+  showValueHoverCard?: boolean;
 }) {
   const cardLeft = Math.min(
     chartWidth - HOVER_CARD_RIGHT_INSET_PX,
@@ -83,18 +133,20 @@ export function ChartHoverLabels({
     <>
       {showTimeHoverCard && (
         <div
-          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-md border border-sky-200/20 bg-[#08243d]/80 px-2 py-1 text-xs font-semibold text-white shadow-lg"
+          className={`pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap px-2 py-1 text-xs font-semibold ${CARD_SURFACE}`}
           style={{ left: cardLeft, top: "88%" }}
         >
           {monthFormatter.format(date)} {date.getUTCDate()}
         </div>
       )}
-      <div
-        className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-sky-200/20 bg-[#08243d]/80 px-2 py-1 text-xs font-semibold text-white shadow-lg"
-        style={{ left: cardLeft, top: Math.max(18, anchor.y - cardDistance) }}
-      >
-        {valueLabel}
-      </div>
+      {showValueHoverCard && (
+        <div
+          className={`pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap px-2 py-1 text-xs font-semibold ${CARD_SURFACE}`}
+          style={{ left: cardLeft, top: Math.max(18, anchor.y - cardDistance) }}
+        >
+          {valueLabel}
+        </div>
+      )}
     </>
   );
 }
