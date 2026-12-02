@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { getGraphSettings, updateGraphSetting } from "@/api/settingsApi";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { updateGraphSetting } from "@/api/settingsApi";
+import { useGraphSettingsStore } from "@/hooks/GraphSettingsProvider";
 import {
   GraphDataSource,
   type Bounds,
@@ -53,6 +54,8 @@ export function useGraphSettings(dataSource: GraphDataSource): {
   updateBounds: (bounds: Bounds | null) => void;
   updateTotalReturn: (changes: SecurityTotalReturnSettings) => void;
 } {
+  const store = useGraphSettingsStore();
+  const loadState = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const [settings, setSettings] = useState(() => defaultSettings(dataSource));
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
@@ -71,41 +74,38 @@ export function useGraphSettings(dataSource: GraphDataSource): {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    setReady(false);
+    if (loadState === "loading") {
+      setReady(false);
+      setError(false);
+      return;
+    }
+    if (loadState === "error") {
+      setReady(false);
+      setError(true);
+      return;
+    }
+    const remote = store.get(dataSource);
+    const merged = normalizeSettings(remote ?? defaultSettings(dataSource));
+    const hydrated = pendingBounds.current === undefined
+      ? merged
+      : withBounds(merged, pendingBounds.current);
+    settingsRef.current = hydrated;
+    store.record(hydrated);
+    setSettings(hydrated);
     setError(false);
-    void getGraphSettings(controller.signal)
-      .then((allSettings) => {
-        if (controller.signal.aborted) return;
-        const remote = allSettings.find(
-          (setting) => setting.dataSource === dataSource,
-        );
-        const merged = normalizeSettings(remote ?? defaultSettings(dataSource));
-        const hydrated = pendingBounds.current === undefined
-          ? merged
-          : withBounds(merged, pendingBounds.current);
-        settingsRef.current = hydrated;
-        setSettings(hydrated);
-        setReady(true);
-        if (pendingBounds.current !== undefined) scheduleSave(hydrated);
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        console.error("Unable to load typed graph settings.", error);
-        setError(true);
-      });
+    setReady(true);
+    if (pendingBounds.current !== undefined) scheduleSave(hydrated);
+  }, [dataSource, loadState, scheduleSave, store]);
 
-    return () => {
-      controller.abort();
-      if (saveTimer.current) {
-        clearTimeout(saveTimer.current);
-        saveTimer.current = null;
-        void updateGraphSetting(settingsRef.current).catch((error: unknown) => {
-          console.error("Unable to save typed graph settings.", error);
-        });
-      }
-    };
-  }, [dataSource, scheduleSave]);
+  useEffect(() => () => {
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      void updateGraphSetting(settingsRef.current).catch((error: unknown) => {
+        console.error("Unable to save typed graph settings.", error);
+      });
+    }
+  }, [dataSource]);
 
   const updateBounds = useCallback(
     (bounds: Bounds | null) => {
@@ -113,9 +113,12 @@ export function useGraphSettings(dataSource: GraphDataSource): {
       const next = withBounds(settingsRef.current, bounds);
       settingsRef.current = next;
       setSettings(next);
-      if (ready) scheduleSave(next);
+      if (ready) {
+        store.record(next);
+        scheduleSave(next);
+      }
     },
-    [ready, scheduleSave],
+    [ready, scheduleSave, store],
   );
 
   const updateTotalReturn = useCallback(
@@ -130,9 +133,12 @@ export function useGraphSettings(dataSource: GraphDataSource): {
       const next = { ...current, ...changes };
       settingsRef.current = next;
       setSettings(next);
-      if (ready) scheduleSave(next);
+      if (ready) {
+        store.record(next);
+        scheduleSave(next);
+      }
     },
-    [ready, scheduleSave],
+    [ready, scheduleSave, store],
   );
 
   const invalidTotalReturnBase =

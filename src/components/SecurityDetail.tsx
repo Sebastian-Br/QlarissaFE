@@ -12,6 +12,7 @@ import { TypeSpecificDetails } from "@/components/security/details/TypeSpecificD
 import { PriceSummary } from "@/components/security/PriceSummary";
 import { SecurityHeader } from "@/components/security/SecurityHeader";
 import { UpdatingOverlay } from "@/components/security/UpdatingOverlay";
+import { GraphSettingsProvider } from "@/hooks/GraphSettingsProvider";
 import { useLivePrices } from "@/hooks/useLivePrices";
 import { useGraphSettings } from "@/hooks/useGraphSettings";
 import { useSecurityWatchlists } from "@/hooks/useSecurityWatchlists";
@@ -30,7 +31,7 @@ import {
   type Security,
 } from "@/models/Security";
 
-export default function SecurityDetail() {
+function SecurityDetailContent() {
   const { id } = useParams<{ id: string }>();
   const securityId = Number(id);
   const [security, setSecurity] = useState<Security | null>(null);
@@ -226,5 +227,15 @@ export default function SecurityDetail() {
       </div>
       {isUpdating && <UpdatingOverlay />}
     </main>
+  );
+}
+
+const SECURITY_DETAIL_GRAPH_SOURCES = [GraphDataSource.Security, GraphDataSource.DividendPayouts];
+
+export default function SecurityDetail() {
+  return (
+    <GraphSettingsProvider dataSources={SECURITY_DETAIL_GRAPH_SOURCES}>
+      <SecurityDetailContent />
+    </GraphSettingsProvider>
   );
 }

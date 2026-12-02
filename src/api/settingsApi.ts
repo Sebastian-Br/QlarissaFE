@@ -35,13 +35,18 @@ async function ensureOk(response: Response, fallback: string): Promise<void> {
   throw new SettingsApiError(message || fallback, response.status);
 }
 
+/** Loads the stored settings of the given data sources in one request; sources without stored settings are omitted. */
 export function getGraphSettings(
+  dataSources: readonly GraphDataSource[],
   signal?: AbortSignal,
 ): Promise<GraphSettings[]> {
+  const sources = [...new Set(dataSources)].sort((a, b) => a - b);
+  if (sources.length === 0) return Promise.resolve([]);
+  const query = sources.map((source) => `dataSources=${source}`).join("&");
   return sharedRequest(
-    "graph-settings",
+    `graph-settings:${sources.join(",")}`,
     async () => {
-      const response = await authenticatedFetch(`${BASE_URL}/api/Settings/GetGraphSettings`, {
+      const response = await authenticatedFetch(`${BASE_URL}/api/Settings/GetGraphSettings?${query}`, {
         headers: authHeaders(),
       });
       await ensureOk(response, "Unable to load graph settings.");
@@ -49,21 +54,6 @@ export function getGraphSettings(
     },
     signal,
   );
-}
-
-export async function getGraphSetting(
-  dataSource: GraphDataSource,
-  signal?: AbortSignal,
-): Promise<GraphSettings> {
-  const response = await authenticatedFetch(
-    `${BASE_URL}/api/Settings/GetGraphSetting?graphSetting=${encodeURIComponent(dataSource)}`,
-    {
-      signal,
-      headers: authHeaders(),
-    },
-  );
-  await ensureOk(response, "Unable to load graph setting.");
-  return response.json();
 }
 
 export async function updateGraphSetting(
