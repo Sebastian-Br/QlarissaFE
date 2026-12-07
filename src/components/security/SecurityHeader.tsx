@@ -3,6 +3,7 @@ import type { SecurityWatchlists } from "@/hooks/useSecurityWatchlists";
 import { securityTypeNames } from "@/lib/formatting";
 import { SecurityType, type Security } from "@/models/Security";
 import { BusinessSummary } from "./BusinessSummary";
+import { MarketStateTimeline } from "./MarketStateTimeline";
 import { WatchlistControls } from "./watchlist/WatchlistControls";
 
 export function SecurityHeader({
@@ -19,8 +20,9 @@ export function SecurityHeader({
           {securityTypeNames[security.securityType]}
         </span>
         <span className="text-sm text-slate-400">
-          {security.exchangeName || security.exchangeShortName || "—"}
+          {security.exchange.name || security.exchange.shortName || "—"}
         </span>
+        <MarketStateTimeline shortName={security.exchange.shortName} />
       </div>
       <div className="mt-4 flex items-center gap-3">
         <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">

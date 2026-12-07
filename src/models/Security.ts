@@ -45,9 +45,14 @@ export interface Split {
   splitRatio: number;
 }
 
+export interface Exchange {
+  id: number;
+  name: string;
+  shortName: string;
+}
+
 export interface PubliclyTradedSecurityBase extends SecurityBase {
-  exchangeName: string;
-  exchangeShortName: string;
+  exchange: Exchange;
   symbol: string;
   priceHistory: DailyPrice[];
   priceHistoryAsTotalReturns?: TotalReturnPoint[];
