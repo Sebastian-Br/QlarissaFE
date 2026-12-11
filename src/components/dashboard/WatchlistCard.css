@@ -1,6 +1,5 @@
 .pinned-watchlist-card {
   container: pinned-watchlist / size;
-  touch-action: none;
   -webkit-user-drag: none;
 }
 

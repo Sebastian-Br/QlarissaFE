@@ -11,10 +11,7 @@ export interface WatchlistMover {
 }
 
 export function sortPinnedWatchlists(watchlists: Watchlist[]): Watchlist[] {
-  return [...watchlists].sort(
-    (left, right) =>
-      left.pinPosition - right.pinPosition || left.id - right.id,
-  );
+  return [...watchlists].sort((left, right) => left.id - right.id);
 }
 
 export function getPinnedWatchlistSymbols(watchlists: Watchlist[]): string[] {
@@ -70,28 +67,4 @@ export function rankWatchlistMovers(
     .reverse();
 
   return { winners, losers, validPriceCount: movers.length, hasMissingLivePrices };
-}
-
-export function movePinnedWatchlist(
-  watchlists: Watchlist[],
-  watchlistId: number,
-  targetIndex: number,
-): Watchlist[] {
-  const sourceIndex = watchlists.findIndex((watchlist) => watchlist.id === watchlistId);
-  if (
-    sourceIndex < 0 ||
-    targetIndex < 0 ||
-    targetIndex >= watchlists.length ||
-    sourceIndex === targetIndex
-  ) {
-    return watchlists;
-  }
-
-  const reordered = [...watchlists];
-  const [moved] = reordered.splice(sourceIndex, 1);
-  reordered.splice(targetIndex, 0, moved);
-  return reordered.map((watchlist, index) => ({
-    ...watchlist,
-    pinPosition: index + 1,
-  }));
 }

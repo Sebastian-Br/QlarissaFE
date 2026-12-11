@@ -57,7 +57,6 @@ export function CreateWatchlistDialog({
         isPrimary: kind === "primary",
         isSecondary: kind === "secondary",
         isPinned,
-        pinPosition: 0,
         trackedChangeDurationTradingDays: days,
       });
       onCreated(created);

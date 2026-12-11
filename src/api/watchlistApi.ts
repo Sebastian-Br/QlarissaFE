@@ -43,26 +43,6 @@ export async function getPinnedWatchlists(
   return response.json();
 }
 
-export async function updatePinnedWatchlistOrder(
-  orderedIds: number[],
-  expectedSubject?: string,
-): Promise<void> {
-  const response = await authenticatedFetch(
-    `${BASE_URL}/api/Watchlist/UpdatePinnedWatchlistOrder`,
-    {
-      method: "PUT",
-      headers: {
-        accept: "application/json",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(orderedIds),
-    },
-    expectedSubject,
-  );
-
-  if (!response.ok) throw new Error("Unable to save pinned watchlist order.");
-}
-
 export async function updateWatchlist(watchlist: WatchlistMinimal): Promise<WatchlistMinimal> {
   const response = await authenticatedFetch(`${BASE_URL}/api/Watchlist/UpdateWatchlist`, {
     method: "PUT",

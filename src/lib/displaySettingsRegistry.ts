@@ -24,10 +24,19 @@ type EnumSettingDefinition = {
   profiles: readonly DeviceProfile[];
 };
 
+/** A JSON object document; its schema is validated by the owning feature when read. */
+type JsonSettingDefinition = {
+  type: "json";
+  defaultValue: string;
+  maxLength: number;
+  profiles: readonly DeviceProfile[];
+};
+
 type SettingDefinition =
   | BooleanSettingDefinition
   | IntegerSettingDefinition
-  | EnumSettingDefinition;
+  | EnumSettingDefinition
+  | JsonSettingDefinition;
 
 export const DISPLAY_SETTINGS_REGISTRY_VERSION = 1;
 
@@ -71,6 +80,12 @@ export const DISPLAY_SETTING_REGISTRY = {
     step: 2,
     profiles: allProfiles,
   },
+  "dashboard.layout": {
+    type: "json",
+    defaultValue: '{"version":1,"watchlists":{}}',
+    maxLength: 4000,
+    profiles: allProfiles,
+  },
 } as const satisfies Record<string, SettingDefinition>;
 
 export type DisplaySettingKey = keyof typeof DISPLAY_SETTING_REGISTRY;
@@ -80,7 +95,9 @@ type SettingValue<Definition> = Definition extends BooleanSettingDefinition
     ? number
     : Definition extends EnumSettingDefinition
       ? Definition["values"][number]
-      : never;
+      : Definition extends JsonSettingDefinition
+        ? string
+        : never;
 export type DisplaySettingValue<K extends DisplaySettingKey> = SettingValue<
   (typeof DISPLAY_SETTING_REGISTRY)[K]
 >;
@@ -116,6 +133,15 @@ export function isValidDisplaySettingValue(
         (("step" in definition ? definition.step : undefined) ?? 1) ===
         0
     );
+  }
+  if (definition.type === "json") {
+    if (typeof value !== "string" || value.length > definition.maxLength) return false;
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+    } catch {
+      return false;
+    }
   }
   return (
     typeof value === "string" &&

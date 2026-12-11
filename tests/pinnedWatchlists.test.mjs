@@ -25,24 +25,23 @@ const { formatWatchlistPrice } = await import(
   `data:text/javascript;base64,${Buffer.from(currencyOutput).toString("base64")}`
 );
 
-function createWatchlist(id, pinPosition, watchedSecurities) {
+function createWatchlist(id, watchedSecurities) {
   return {
     id,
     name: `List ${id}`,
     isPrimary: false,
     isSecondary: false,
     isPinned: true,
-    pinPosition,
     trackedChangeDurationTradingDays: 1,
     watchedSecurities,
   };
 }
 
-test("pinned watchlists sort by position and union duplicate symbols", () => {
-  const second = createWatchlist(2, 2, [
+test("pinned watchlists sort by id and union duplicate symbols", () => {
+  const second = createWatchlist(2, [
     { securityId: 3, symbol: "abc", name: "ABC", previousClosePrice: 10 },
   ]);
-  const first = createWatchlist(1, 1, [
+  const first = createWatchlist(1, [
     { securityId: 4, symbol: " ABC ", name: "ABC", previousClosePrice: 10 },
     { securityId: 5, symbol: "XYZ", name: "XYZ", previousClosePrice: 20 },
   ]);
@@ -58,7 +57,7 @@ test("pinned watchlists sort by position and union duplicate symbols", () => {
 });
 
 test("movers rank live percentage change and ignore invalid prices or baselines", () => {
-  const watchlist = createWatchlist(1, 1, [
+  const watchlist = createWatchlist(1, [
     { securityId: 1, symbol: "WIN", name: "Winner", currencySymbol: "USD", previousClosePrice: 100 },
     { securityId: 2, symbol: "LOSE", name: "Loser", previousClosePrice: 50 },
     { securityId: 3, symbol: "ZERO", name: "Invalid baseline", previousClosePrice: 0 },
@@ -101,7 +100,7 @@ test("watchlist prices show their currency and do not invent one when absent", (
 });
 
 test("valid unchanged and one-sided prices are distinct from unavailable prices", () => {
-  const watchlist = createWatchlist(1, 1, [
+  const watchlist = createWatchlist(1, [
     { securityId: 1, symbol: "SAME", name: "Unchanged", previousClosePrice: 100 },
     { securityId: 2, symbol: "DOWN", name: "Down", previousClosePrice: 100 },
   ]);
@@ -118,7 +117,7 @@ test("valid unchanged and one-sided prices are distinct from unavailable prices"
 });
 
 test("missing live price indicator excludes other reasons securities are hidden", () => {
-  const watchlist = createWatchlist(1, 1, [
+  const watchlist = createWatchlist(1, [
     { securityId: 1, symbol: " SAME ", name: "Unchanged", previousClosePrice: 100 },
     { securityId: 2, symbol: "BASE", name: "Invalid baseline", previousClosePrice: 0 },
     { securityId: 3, symbol: "MISS", name: "Missing live price", previousClosePrice: 100 },
@@ -133,7 +132,7 @@ test("missing live price indicator excludes other reasons securities are hidden"
   assert.equal(pinnedWatchlists.rankWatchlistMovers(watchlist, prices, 5).hasMissingLivePrices, true);
   prices.set("MISS", { symbol: "MISS", timestamp: "", price: 110 });
   assert.equal(pinnedWatchlists.rankWatchlistMovers(watchlist, prices, 0).hasMissingLivePrices, false);
-  assert.equal(pinnedWatchlists.rankWatchlistMovers(createWatchlist(2, 2, []), prices, 5).hasMissingLivePrices, false);
+  assert.equal(pinnedWatchlists.rankWatchlistMovers(createWatchlist(2, []), prices, 5).hasMissingLivePrices, false);
 });
 
 test("movers retain the five strongest results in each direction", () => {
@@ -149,25 +148,8 @@ test("movers retain the five strongest results in each direction", () => {
   ]));
 
   const { winners, losers } = pinnedWatchlists.rankWatchlistMovers(
-    createWatchlist(1, 1, securities), prices, 5,
+    createWatchlist(1, securities), prices, 5,
   );
   assert.deepEqual(winners.map(({ securityId }) => securityId), [5, 4, 3, 2, 1]);
   assert.deepEqual(losers.map(({ securityId }) => securityId), [7, 8, 9, 10, 11]);
-});
-
-test("drag reordering returns consecutive positions without mutating input", () => {
-  const items = [
-    createWatchlist(1, 1, []),
-    createWatchlist(2, 2, []),
-    createWatchlist(3, 3, []),
-  ];
-
-  const reordered = pinnedWatchlists.movePinnedWatchlist(items, 3, 0);
-
-  assert.deepEqual(reordered.map(({ id, pinPosition }) => [id, pinPosition]), [
-    [3, 1],
-    [1, 2],
-    [2, 3],
-  ]);
-  assert.deepEqual(items.map(({ id }) => id), [1, 2, 3]);
 });
