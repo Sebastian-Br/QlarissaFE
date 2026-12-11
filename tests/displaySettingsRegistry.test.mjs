@@ -36,3 +36,12 @@ test("unregistered keys and invalid stored values are rejected", () => {
     registry.encodeDisplaySetting("chart.security.logScale", "true"),
   );
 });
+
+test("json settings accept bounded object documents only", () => {
+  const layout = '{"version":1,"watchlists":{"1":[0,0]}}';
+  assert.equal(registry.decodeDisplaySetting("dashboard.layout", layout), layout);
+  assert.equal(registry.defaultDisplaySetting("dashboard.layout"), '{"version":1,"watchlists":{}}');
+  assert.equal(registry.decodeDisplaySetting("dashboard.layout", "[1]"), null);
+  assert.equal(registry.decodeDisplaySetting("dashboard.layout", "{"), null);
+  assert.equal(registry.isValidDisplaySettingValue("dashboard.layout", `{"x":"${"a".repeat(4000)}"}`), false);
+});

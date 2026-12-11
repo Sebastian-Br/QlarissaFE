@@ -4,6 +4,5 @@ export interface WatchlistMinimal {
   isPrimary: boolean;
   isSecondary: boolean;
   isPinned: boolean;
-  pinPosition: number;
   trackedChangeDurationTradingDays: number;
 }
