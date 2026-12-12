@@ -41,8 +41,8 @@ test("CAGR reports unavailable for invalid endpoints or durations", () => {
 test("visible live price updates affect CAGR only when included in the chart window", () => {
   const history = [point("2020-01-01", 100), point("2021-01-01", 110), point("2022-01-01", 120)];
   const before = calculateVisibleCagr(history.slice(0, 2));
-  const updated = mergeLivePriceIntoHistory(history, { price: 150 }, "2022-01-01");
-  closeTo(calculateVisibleCagr(updated), Math.pow(1.5, 365.25 / 731) - 1);
+  const updated = mergeLivePriceIntoHistory(history, { price: 150 }, "2023-01-01");
+  closeTo(calculateVisibleCagr(updated), Math.pow(1.5, 365.25 / 1096) - 1);
   assert.equal(calculateVisibleCagr(updated.slice(0, 2)), before);
   assert.equal(calculateVisibleCagr(getPriceChartHistory(updated, "", "2021-01-01")), before);
 });
@@ -53,6 +53,6 @@ test("total-return CAGR uses the live-adjusted total-return series", () => {
     { date: "2021-01-01", value: 120, average: 100 },
   ];
   const history = totalReturnsToChartHistory(points);
-  const updated = mergeLivePriceIntoTotalReturns(history, points[1], { price: 110 }, "2021-01-01");
-  closeTo(calculateVisibleCagr(updated), Math.pow(1.32, 365.25 / 366) - 1);
+  const updated = mergeLivePriceIntoTotalReturns(history, points[1], { price: 110 }, "2022-01-01");
+  closeTo(calculateVisibleCagr(updated), Math.pow(1.32, 365.25 / 731) - 1);
 });

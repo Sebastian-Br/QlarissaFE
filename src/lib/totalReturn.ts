@@ -41,7 +41,7 @@ export function latestTotalReturnPoint(
 
 /**
  * Live total-return value = anchor value * live price / anchor average. The anchor is the latest
- * historical point and is never replaced by a provisional point, so successive updates do not compound.
+ * historical point and is never replaced by a provisional point.
  */
 export function mergeLivePriceIntoTotalReturns(
   history: DailyPrice[],
@@ -51,20 +51,19 @@ export function mergeLivePriceIntoTotalReturns(
 ): DailyPrice[] {
   if (
     !anchor ||
-    date < anchor.date ||
+    date <= anchor.date ||
     !Number.isFinite(update.price) ||
     !Number.isFinite(anchor.average) ||
     anchor.average <= 0
   )
     return history;
 
+  if (history.some((point) => point.date >= date)) return history;
+
   const point = toChartPoint({
     date,
     value: (anchor.value * update.price) / anchor.average,
   });
-  const index = history.findIndex((item) => item.date === date);
-  if (index >= 0)
-    return history.map((item, itemIndex) => (itemIndex === index ? point : item));
   return [...history, point];
 }
 

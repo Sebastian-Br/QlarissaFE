@@ -22,21 +22,6 @@ export function mergeLivePriceIntoHistory(
   update: LivePrice,
   date: string,
 ): DailyPrice[] {
-  const pointIndex = history.findIndex((point) => point.date === date);
-  if (pointIndex >= 0) {
-    return history.map((point, index) =>
-      index === pointIndex
-        ? {
-            ...point,
-            average: update.price,
-            close: update.price,
-            high: finiteOr(update.dayHigh, point.high),
-            low: finiteOr(update.dayLow, point.low),
-          }
-        : point,
-    );
-  }
-
   const latestDate = history.reduce(
     (latest, point) => (point.date > latest ? point.date : latest),
     "",
