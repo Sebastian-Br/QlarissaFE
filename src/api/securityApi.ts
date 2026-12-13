@@ -2,6 +2,7 @@ import type { Security } from "@/models/Security";
 import type { SecurityGraphSettings } from "@/models/GraphSettings";
 import { authenticatedFetch } from "./authenticatedFetch";
 import { sharedRequest } from "./sharedRequest";
+import { UpdateSecurityError, classifyUpdateFailure } from "./updateFeedback";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
@@ -46,6 +47,6 @@ export async function updateSecurity(id: number): Promise<void> {
 
   if (response.status === 200) return;
 
-  const message = (await response.text()).trim();
-  throw new Error(message || "Unable to update security.");
+  const body = await response.text().catch(() => "");
+  throw new UpdateSecurityError(classifyUpdateFailure(response.status, body));
 }

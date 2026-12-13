@@ -1,4 +1,5 @@
-import { RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
+import type { UpdateFeedback } from "@/api/updateFeedback";
 import { formatDateTime, formatPrice } from "@/lib/formatting";
 import type { Security } from "@/models/Security";
 
@@ -8,6 +9,7 @@ export function PriceSummary({
   liveTimestamp,
   liveUpdatesUnavailable,
   isUpdating,
+  updateFeedback,
   onUpdate,
 }: {
   security: Security;
@@ -15,6 +17,7 @@ export function PriceSummary({
   liveTimestamp: string | null;
   liveUpdatesUnavailable: boolean;
   isUpdating: boolean;
+  updateFeedback: UpdateFeedback | null;
   onUpdate: () => void;
 }) {
   return (
@@ -39,6 +42,20 @@ export function PriceSummary({
         <RefreshCw size={16} />
         Update
       </button>
+      {updateFeedback && (
+        <p
+          role={updateFeedback.tone === "error" ? "alert" : "status"}
+          className={`mt-3 flex items-start gap-2 text-left text-xs lg:ml-auto lg:max-w-xs ${
+            updateFeedback.tone === "error" ? "text-rose-200" : "text-sky-200"
+          }`}
+        >
+          <Info
+            className={updateFeedback.tone === "error" ? "mt-0.5 shrink-0 text-rose-300" : "mt-0.5 shrink-0 text-sky-300"}
+            size={14}
+          />
+          <span>{updateFeedback.message}</span>
+        </p>
+      )}
     </div>
   );
 }

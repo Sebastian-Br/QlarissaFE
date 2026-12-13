@@ -10,10 +10,12 @@ const compile = async (path) => ts.transpileModule(
 const dataModule = (code) => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 const shared = dataModule(await compile("../src/api/sharedRequest.ts"));
 const auth = dataModule("export const authenticatedFetch = (...args) => globalThis.securityTestFetch(...args);");
+const feedbackModule = dataModule(await compile("../src/api/updateFeedback.ts"));
 const source = (await compile("../src/api/securityApi.ts"))
   .replace('"./authenticatedFetch"', JSON.stringify(auth))
-  .replace('"./sharedRequest"', JSON.stringify(shared));
-const { getSecurity } = await import(dataModule(source));
+  .replace('"./sharedRequest"', JSON.stringify(shared))
+  .replace('"./updateFeedback"', JSON.stringify(feedbackModule));
+const { getSecurity, updateSecurity } = await import(dataModule(source));
 
 test("security request sends all current settings as nested query values", async () => {
   let requestUrl;
@@ -81,6 +83,28 @@ test("security requests surface unsuccessful responses", async () => {
     await assert.rejects(getSecurity(42, {
       dataSource: 0, plotType: 0, asTotalReturn: false, totalReturnBaseValue: 100, bounds: null,
     }), /Unable to load security/);
+  } finally {
+    delete globalThis.securityTestFetch;
+  }
+});
+
+test("update failures map to safe user messages without ids or raw server text", async () => {
+  const cases = [
+    [400, "The external API returned no price history after 2026-12-11 for security with ID '4'; nothing was updated.", "info", /up to date/i],
+    [503, "The external API is not reachable; security with ID '4' was not updated.", "error", /unreachable/i],
+    [400, "Security with ID '4' has no usable last price history date", "error", /could not be completed/i],
+    [500, "System.Exception: secret stack trace", "error", /could not be completed/i],
+  ];
+  try {
+    for (const [status, body, tone, pattern] of cases) {
+      globalThis.securityTestFetch = async () => new Response(body, { status });
+      const error = await updateSecurity(4).then(() => null, (cause) => cause);
+      assert.equal(error.feedback.tone, tone);
+      assert.match(error.feedback.message, pattern);
+      assert.doesNotMatch(error.message, /ID|secret|\d{4}-\d{2}-\d{2}|'4'/);
+    }
+    globalThis.securityTestFetch = async () => new Response(null, { status: 200 });
+    await updateSecurity(4);
   } finally {
     delete globalThis.securityTestFetch;
   }

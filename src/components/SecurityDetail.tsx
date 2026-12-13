@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Info, RefreshCw } from "lucide-react";
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getSecurity, updateSecurity } from "@/api/securityApi";
+import { UPDATE_FEEDBACK_DURATION_MS, toUpdateFeedback, type UpdateFeedback } from "@/api/updateFeedback";
 import { DividendPayoutChart } from "@/components/security/charts/DividendPayoutChart";
 import { PriceHistoryChart } from "@/components/security/charts/PriceHistoryChart";
 import { TypeSpecificDetails } from "@/components/security/details/TypeSpecificDetails";
@@ -39,7 +40,13 @@ function SecurityDetailContent() {
   const [seriesMode, setSeriesMode] = useState<SeriesMode>({ kind: "price" });
   const [error, setError] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
-  const [updateError, setUpdateError] = useState<string | null>(null);
+  const [updateFeedback, setUpdateFeedback] = useState<UpdateFeedback | null>(null);
+  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearFeedbackTimer = useCallback(() => {
+    if (feedbackTimer.current !== null) clearTimeout(feedbackTimer.current);
+    feedbackTimer.current = null;
+  }, []);
+  useEffect(() => clearFeedbackTimer, [clearFeedbackTimer]);
   const graphSettings = useGraphSettings(GraphDataSource.Security);
   const securitySettings = graphSettings.settings.dataSource === GraphDataSource.Security
     ? graphSettings.settings
@@ -100,14 +107,17 @@ function SecurityDetailContent() {
     if (isUpdating) return;
 
     setIsUpdating(true);
-    setUpdateError(null);
+    clearFeedbackTimer();
+    setUpdateFeedback(null);
     try {
       await updateSecurity(securityId);
       window.location.reload();
     } catch (cause) {
-      setUpdateError(
-        cause instanceof Error ? cause.message : "Unable to update security.",
-      );
+      setUpdateFeedback(toUpdateFeedback(cause));
+      feedbackTimer.current = setTimeout(() => {
+        feedbackTimer.current = null;
+        setUpdateFeedback(null);
+      }, UPDATE_FEEDBACK_DURATION_MS);
       setIsUpdating(false);
     }
   };
@@ -179,15 +189,6 @@ function SecurityDetailContent() {
         )}
         {security && (
           <div className="py-8">
-            {updateError && (
-              <div
-                role="alert"
-                className="mb-6 flex items-start gap-3 rounded-xl border border-rose-300/30 bg-rose-400/10 px-4 py-3 text-sm text-rose-100"
-              >
-                <Info className="mt-0.5 shrink-0 text-rose-300" size={18} />
-                <p>{updateError}</p>
-              </div>
-            )}
             <section className="flex flex-col justify-between gap-6 rounded-t-2xl rounded-b-none border border-b-0 border-sky-200/15 bg-gradient-to-br from-slate-900/80 to-[#08243d] p-6 shadow-xl shadow-slate-950/20 sm:p-8 lg:flex-row lg:items-start">
               <div className="min-w-0 flex-1">
                 <SecurityHeader security={security} watchlists={watchlists} />
@@ -198,6 +199,7 @@ function SecurityDetailContent() {
                 liveTimestamp={liveTimestamp}
                 liveUpdatesUnavailable={liveUpdatesUnavailable}
                 isUpdating={isUpdating}
+                updateFeedback={updateFeedback}
                 onUpdate={handleUpdate}
               />
             </section>
