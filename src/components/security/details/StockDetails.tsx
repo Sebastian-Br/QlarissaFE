@@ -42,7 +42,7 @@ export function StockDetails({ stock }: { stock: Stock }) {
           label="Data last updated"
           value={
             <span title="All timestamps are UTC">
-              {formatDateTime(stock.lastCompleteUpdateTime)}
+              {formatDateTime(stock.lastUpdatedTimeUtc)}
             </span>
           }
         />

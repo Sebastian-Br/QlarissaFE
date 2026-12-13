@@ -58,7 +58,7 @@ export interface PubliclyTradedSecurityBase extends SecurityBase {
   priceHistoryAsTotalReturns?: TotalReturnPoint[];
   price: number;
   priceLastUpdatedTime: string;
-  lastCompleteUpdateTime: string;
+  lastUpdatedTimeUtc: string;
 }
 
 export interface Stock extends PubliclyTradedSecurityBase {

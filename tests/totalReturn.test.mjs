@@ -36,24 +36,26 @@ test("chart history repeats the value and finds the latest point", () => {
   assert.equal(latestTotalReturnPoint([]), null);
 });
 
-test("live points are anchored and never compound", () => {
+test("live points are appended without changing existing points", () => {
   const anchor = points[2];
   let history = totalReturnsToChartHistory(points);
   history = mergeLivePriceIntoTotalReturns(history, anchor, update(60), "2025-01-04");
   assert.equal(history.length, 4);
   assert.ok(Math.abs(history[3].average - 114.4 * 60 / 55) < 1e-9);
+  const firstUpdate = history;
   history = mergeLivePriceIntoTotalReturns(history, anchor, update(66), "2025-01-04");
-  assert.equal(history.length, 4);
-  assert.ok(Math.abs(history[3].average - 114.4 * 66 / 55) < 1e-9);
+  assert.equal(history, firstUpdate);
+  assert.ok(Math.abs(history[3].average - 114.4 * 60 / 55) < 1e-9);
   assert.equal(history[2].average, 114.4);
 });
 
-test("live update on the anchor date replaces it; older, stale or anchorless updates are ignored", () => {
+test("live updates on existing or older dates, and invalid updates, are ignored", () => {
   const history = totalReturnsToChartHistory(points);
   const sameDay = mergeLivePriceIntoTotalReturns(history, points[2], update(110, "2025-01-03T15:00:00Z"), "2025-01-03");
-  assert.equal(sameDay.length, 3);
-  assert.ok(Math.abs(sameDay[2].average - 228.8) < 1e-9);
+  assert.equal(sameDay, history);
   assert.equal(mergeLivePriceIntoTotalReturns(history, points[2], update(60), "2025-01-02"), history);
+  const newer = mergeLivePriceIntoTotalReturns(history, points[2], update(60), "2025-01-05");
+  assert.equal(mergeLivePriceIntoTotalReturns(newer, points[2], update(60), "2025-01-04"), newer);
   assert.equal(mergeLivePriceIntoTotalReturns([], null, update(60), "2025-01-04").length, 0);
   assert.equal(mergeLivePriceIntoTotalReturns(history, points[2], update(Number.NaN), "2025-01-04"), history);
 });

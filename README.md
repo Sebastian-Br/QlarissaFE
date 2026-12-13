@@ -36,3 +36,5 @@ npm start
 - `/register` — account registration
 - `/dashboard` — dashboard and security search
 - `/security/[id]` — security details, charts, live prices, and watchlists
+
+Live prices can append a newer chart point, but do not modify existing price or total-return points.

@@ -39,11 +39,29 @@ test("live price updates remain visible inside date bounds", () => {
     { id: 2, date: "2024-01-02", open: 2, close: 2, high: 2, low: 2, average: 2 },
   ];
   const updated = mergeLivePriceIntoHistory(
-    history, { symbol: "TEST", timestamp: "2024-01-02T12:00:00Z", price: 3 }, "2024-01-02",
+    history, { symbol: "TEST", timestamp: "2024-01-03T12:00:00Z", price: 3 }, "2024-01-03",
   );
-  assert.equal(getPriceChartHistory(updated, "2024-01-02", "")[0].average, 3);
-  assert.equal(getPriceChartHistory(updated, "", "2024-01-02")[1].average, 3);
-  assert.equal(getPriceChartHistory(updated, "2024-01-02", "2024-01-02")[0].average, 3);
+  assert.equal(getPriceChartHistory(updated, "2024-01-03", "")[0].average, 3);
+  assert.equal(getPriceChartHistory(updated, "", "2024-01-03")[2].average, 3);
+  assert.equal(getPriceChartHistory(updated, "2024-01-03", "2024-01-03")[0].average, 3);
   assert.deepEqual(getPriceChartHistory(updated, "", "2024-01-01"), [history[0]]);
-  assert.equal(getPriceChartHistory(updated, "", "")[1].average, 3);
+  assert.equal(getPriceChartHistory(updated, "", "")[2].average, 3);
+});
+
+test("live prices never change existing history, including previously appended points", () => {
+  const history = [
+    { id: 2, date: "2024-01-02", open: 10, close: 11, high: 12, low: 9, average: 10.5 },
+    { id: 1, date: "2024-01-01", open: 8, close: 9, high: 10, low: 7, average: 8.5 },
+  ];
+  const original = structuredClone(history);
+  const update = { symbol: "TEST", timestamp: "2024-01-02T12:00:00Z", price: 20, dayHigh: 0, dayLow: 0 };
+  assert.equal(mergeLivePriceIntoHistory(history, update, "2024-01-02"), history);
+  assert.equal(mergeLivePriceIntoHistory(history, update, "2023-12-31"), history);
+  assert.deepEqual(history, original);
+
+  const appended = mergeLivePriceIntoHistory(history, update, "2024-01-03");
+  assert.deepEqual(appended.slice(0, 2), original);
+  assert.equal(appended[2].average, 20);
+  assert.equal(mergeLivePriceIntoHistory(appended, { ...update, price: 30 }, "2024-01-03"), appended);
+  assert.equal(mergeLivePriceIntoHistory(appended, update, "2024-01-02"), appended);
 });
