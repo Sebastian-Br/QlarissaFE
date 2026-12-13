@@ -239,13 +239,13 @@ export function PriceHistoryChart({
   useEffect(() => {
     if (
       selected &&
-      !visibleHistory.some((point) => point.id === selected.point.id)
+      !visibleHistory.some((point) => point.date === selected.point.date)
     )
       setSelected(null);
   }, [selected, visibleHistory]);
 
   const visibleIds = useMemo(
-    () => new Set(visibleHistory.map((point) => point.id)),
+    () => new Set(visibleHistory.map((point) => point.date)),
     [visibleHistory],
   );
 
@@ -328,7 +328,7 @@ export function PriceHistoryChart({
 
   const selectedPoint = useMemo(() => {
     if (!selected) return null;
-    const plot = plotPoints.find((item) => item.point.id === selected.point.id);
+    const plot = plotPoints.find((item) => item.point.date === selected.point.date);
     return plot ? { x: plot.x, y: plot.y } : null;
   }, [plotPoints, selected]);
   const selectedAnchor =
@@ -376,7 +376,7 @@ export function PriceHistoryChart({
       setSelected((current) =>
         !next
           ? null
-          : current?.point.id === next.point.id
+          : current?.point.date === next.point.date
             ? null
             : next,
       ),
@@ -482,12 +482,12 @@ export function PriceHistoryChart({
               tickLabels={tickLabels}
             />
             {selected && selectedAnchor && (
-              <ChartPointMarker key={`marker-${selected.point.id}`} anchor={selectedAnchor} selected />
+              <ChartPointMarker key={`marker-${selected.point.date}`} anchor={selectedAnchor} selected />
             )}
-            {hovered && visibleIds.has(hovered.point.id) && (
+            {hovered && visibleIds.has(hovered.point.date) && (
               <ChartCrosshair
                 anchor={hovered}
-                showMarker={hovered.point.id !== selected?.point.id}
+                showMarker={hovered.point.date !== selected?.point.date}
               />
             )}
             {hovered && hoveredDate && (
@@ -498,13 +498,13 @@ export function PriceHistoryChart({
                 showTimeHoverCard={showTimeHoverCard}
                 chartWidth={chartWidth}
                 cardDistance={cardDistance}
-                showValueHoverCard={hovered.point.id !== selected?.point.id}
+                showValueHoverCard={hovered.point.date !== selected?.point.date}
               />
             )}
             {axisLabels}
             {selected && selectedAnchor && (
               <ChartSelectedPriceCard
-                key={`card-${selected.point.id}`}
+                key={`card-${selected.point.date}`}
                 anchor={selectedAnchor}
                 chartWidth={chartSize?.width ?? chartWidth}
                 cardDistance={cardDistance}

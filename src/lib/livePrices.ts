@@ -31,7 +31,6 @@ export function mergeLivePriceIntoHistory(
   return [
     ...history,
     {
-      id: Date.parse(`${date}T00:00:00Z`),
       date,
       open: update.price,
       close: update.price,

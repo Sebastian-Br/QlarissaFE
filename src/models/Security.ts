@@ -18,7 +18,6 @@ export interface SecurityBase {
 }
 
 export interface DailyPrice {
-  id: number;
   open: number;
   close: number;
   high: number;
