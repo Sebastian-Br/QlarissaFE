@@ -26,12 +26,12 @@ import {
 } from "@/lib/chart/timeAxis";
 import { getPriceChartHistory } from "@/lib/chart/dateBounds";
 import { calculateVisibleCagr } from "@/lib/chart/cagr";
+import type { ChartPricePoint } from "@/lib/totalReturn";
 import {
   axisNumberFormatter,
   numberFormatter,
 } from "@/lib/formatting";
 import type {
-  DailyPrice,
   PubliclyTradedSecurityBase,
 } from "@/models/Security";
 import {
@@ -73,11 +73,11 @@ const cagrFormatter = new Intl.NumberFormat(undefined, {
 });
 
 interface PriceHover extends HoverAnchor {
-  point: DailyPrice;
+  point: ChartPricePoint;
 }
 
 interface PlotPoint {
-  point: DailyPrice;
+  point: ChartPricePoint;
   date: string;
   x: number;
   y: number;
@@ -163,7 +163,7 @@ export function PriceHistoryChart({
   asTotalReturn,
 }: {
   security: PubliclyTradedSecurityBase;
-  priceHistory: DailyPrice[];
+  priceHistory: ChartPricePoint[];
   livePriceDate: string | null;
   graphSettings: ReturnType<typeof useGraphSettings>;
   /** Whether priceHistory holds total-return values (no OHLC data) rather than prices. */
@@ -198,7 +198,7 @@ export function PriceHistoryChart({
   const chartRef = useRef<HTMLDivElement>(null);
 
   const indexAtPlotX = useCallback(
-    (plotX: number, items: DailyPrice[]) =>
+    (plotX: number, items: ChartPricePoint[]) =>
       nearestDateIndexAtPlotX(items, plotX),
     [],
   );
@@ -329,7 +329,7 @@ export function PriceHistoryChart({
   const selectedPoint = useMemo(() => {
     if (!selected) return null;
     const plot = plotPoints.find((item) => item.point.date === selected.point.date);
-    return plot ? { x: plot.x, y: plot.y } : null;
+    return plot ?? null;
   }, [plotPoints, selected]);
   const selectedAnchor =
     selectedPoint && chartSize
@@ -502,13 +502,13 @@ export function PriceHistoryChart({
               />
             )}
             {axisLabels}
-            {selected && selectedAnchor && (
+            {selected && selectedAnchor && selectedPoint && (
               <ChartSelectedPriceCard
                 key={`card-${selected.point.date}`}
                 anchor={selectedAnchor}
                 chartWidth={chartSize?.width ?? chartWidth}
                 cardDistance={cardDistance}
-                point={selected.point}
+                point={selectedPoint.point}
                 security={security}
                 asTotalReturn={asTotalReturn}
               />

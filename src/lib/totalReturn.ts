@@ -3,6 +3,8 @@ import type { LivePrice } from "@/lib/livePrices";
 
 export const DEFAULT_TOTAL_RETURN_BASE_VALUE = 100;
 
+export type ChartPricePoint = DailyPrice & { underlyingPrice?: number };
+
 export type SeriesMode =
   | { kind: "price" }
   | { kind: "totalReturn"; anchor: TotalReturnPoint | null };
@@ -11,8 +13,8 @@ export function isValidTotalReturnBaseValue(value: number) {
   return Number.isFinite(value) && value > 0;
 }
 
-/** Total-return points carry no OHLC data; the chart-shaped copy repeats the value in every price field. */
-function toChartPoint(point: { date: string; value: number }): DailyPrice {
+/** Total-return points carry no OHLC data; price fields hold the plotted value. */
+function toChartPoint(point: TotalReturnPoint): ChartPricePoint {
   return {
     date: point.date,
     open: point.value,
@@ -20,12 +22,13 @@ function toChartPoint(point: { date: string; value: number }): DailyPrice {
     high: point.value,
     low: point.value,
     average: point.value,
+    underlyingPrice: point.average,
   };
 }
 
 export function totalReturnsToChartHistory(
   points: TotalReturnPoint[] | null | undefined,
-): DailyPrice[] {
+): ChartPricePoint[] {
   return (points ?? []).map(toChartPoint);
 }
 
@@ -43,11 +46,11 @@ export function latestTotalReturnPoint(
  * historical point and is never replaced by a provisional point.
  */
 export function mergeLivePriceIntoTotalReturns(
-  history: DailyPrice[],
+  history: ChartPricePoint[],
   anchor: TotalReturnPoint | null,
   update: LivePrice,
   date: string,
-): DailyPrice[] {
+): ChartPricePoint[] {
   if (
     !anchor ||
     date <= anchor.date ||
@@ -62,6 +65,7 @@ export function mergeLivePriceIntoTotalReturns(
   const point = toChartPoint({
     date,
     value: (anchor.value * update.price) / anchor.average,
+    average: update.price,
   });
   return [...history, point];
 }

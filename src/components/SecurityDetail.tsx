@@ -23,12 +23,12 @@ import {
   DEFAULT_TOTAL_RETURN_BASE_VALUE,
   latestTotalReturnPoint,
   totalReturnsToChartHistory,
+  type ChartPricePoint,
   type SeriesMode,
 } from "@/lib/totalReturn";
 import { GraphDataSource } from "@/models/GraphSettings";
 import {
   SecurityType,
-  type DailyPrice,
   type Security,
 } from "@/models/Security";
 
@@ -36,7 +36,7 @@ function SecurityDetailContent() {
   const { id } = useParams<{ id: string }>();
   const securityId = Number(id);
   const [security, setSecurity] = useState<Security | null>(null);
-  const [graphHistory, setGraphHistory] = useState<DailyPrice[]>([]);
+  const [graphHistory, setGraphHistory] = useState<ChartPricePoint[]>([]);
   const [seriesMode, setSeriesMode] = useState<SeriesMode>({ kind: "price" });
   const [error, setError] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);

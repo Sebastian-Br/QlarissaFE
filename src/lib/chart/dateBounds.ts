@@ -12,11 +12,11 @@ export function filterByDateBounds<T>(
   });
 }
 
-export function getPriceChartHistory(
-  history: DailyPrice[],
+export function getPriceChartHistory<T extends DailyPrice>(
+  history: T[],
   startDate: string,
   endDate: string,
-): DailyPrice[] {
+): T[] {
   return filterByDateBounds(history, (point) => point.date, startDate, endDate)
     .sort((a, b) => a.date.localeCompare(b.date));
 }

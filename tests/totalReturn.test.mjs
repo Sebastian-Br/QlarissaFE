@@ -27,9 +27,10 @@ test("base value must be finite and positive", () => {
     assert.equal(isValidTotalReturnBaseValue(value), false);
 });
 
-test("chart history repeats the value and finds the latest point", () => {
+test("chart history preserves the underlying average and finds the latest point", () => {
   const chart = totalReturnsToChartHistory(points);
   assert.deepEqual(chart.map((point) => point.average), [100, 104, 114.4]);
+  assert.deepEqual(chart.map((point) => point.underlyingPrice), [50, 50, 55]);
   assert.equal(chart[0].high, 100);
   assert.deepEqual(totalReturnsToChartHistory(undefined), []);
   assert.equal(latestTotalReturnPoint([points[1], points[2], points[0]]).date, "2025-01-03");
@@ -42,10 +43,12 @@ test("live points are appended without changing existing points", () => {
   history = mergeLivePriceIntoTotalReturns(history, anchor, update(60), "2025-01-04");
   assert.equal(history.length, 4);
   assert.ok(Math.abs(history[3].average - 114.4 * 60 / 55) < 1e-9);
+  assert.equal(history[3].underlyingPrice, 60);
   const firstUpdate = history;
   history = mergeLivePriceIntoTotalReturns(history, anchor, update(66), "2025-01-04");
   assert.equal(history, firstUpdate);
   assert.ok(Math.abs(history[3].average - 114.4 * 60 / 55) < 1e-9);
+  assert.equal(history[3].underlyingPrice, 60);
   assert.equal(history[2].average, 114.4);
 });
 

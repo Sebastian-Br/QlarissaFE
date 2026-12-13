@@ -7,8 +7,8 @@ import {
 } from "@microsoft/signalr";
 import { dateOnlyFromTimestamp, type LivePrice } from "@/lib/livePrices";
 import { mergeLiveUpdate } from "@/lib/liveSeries";
-import type { SeriesMode } from "@/lib/totalReturn";
-import type { DailyPrice, Security } from "@/models/Security";
+import type { ChartPricePoint, SeriesMode } from "@/lib/totalReturn";
+import type { Security } from "@/models/Security";
 import { getAccessTokenForSignalR } from "@/api/authenticatedFetch";
 
 const UNAVAILABLE_AFTER_MS = 30_000;
@@ -21,7 +21,7 @@ export function useLivePrices({
 }: {
   security: Security | null;
   securityId: number;
-  setGraphHistory: Dispatch<SetStateAction<DailyPrice[]>>;
+  setGraphHistory: Dispatch<SetStateAction<ChartPricePoint[]>>;
   seriesMode: SeriesMode;
 }) {
   const [livePrice, setLivePrice] = useState<number | null>(null);

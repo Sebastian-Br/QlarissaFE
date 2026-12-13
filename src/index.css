@@ -140,9 +140,27 @@ textarea::placeholder {
 }
 
 @keyframes chart-card-select {
-  from { opacity: 0.65; transform: scale(0.82); }
-  75% { opacity: 1; transform: scale(1.03); }
-  to { opacity: 1; transform: scale(1); }
+  from {
+    width: min(100%, max(5rem, var(--chart-card-value-width) + 1.5rem));
+    transform: translateX(var(--chart-card-start-x));
+  }
+  to { width: 100%; transform: translate(0, 0); }
+}
+
+@keyframes chart-card-details {
+  0%, 15% { grid-template-rows: 0fr; opacity: 0; }
+  100% { grid-template-rows: 1fr; opacity: 1; }
+}
+
+@keyframes chart-card-price {
+  0% { column-gap: 0; white-space: nowrap; }
+  99% { white-space: nowrap; }
+  100% { column-gap: 0.5rem; white-space: normal; }
+}
+
+@keyframes chart-card-currency {
+  0%, 15% { max-width: 0; opacity: 0; }
+  100% { max-width: 4rem; opacity: 1; }
 }
 
 @keyframes movement-arrow-down {

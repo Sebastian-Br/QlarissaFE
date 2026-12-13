@@ -5,16 +5,16 @@ import {
 } from "@/lib/livePrices";
 import {
   mergeLivePriceIntoTotalReturns,
+  type ChartPricePoint,
   type SeriesMode,
 } from "@/lib/totalReturn";
-import type { DailyPrice } from "@/models/Security";
 
 export function mergeLiveUpdate(
-  history: DailyPrice[],
+  history: ChartPricePoint[],
   mode: SeriesMode,
   update: LivePrice,
   date = dateOnlyFromTimestamp(update.timestamp),
-): DailyPrice[] {
+): ChartPricePoint[] {
   if (!date) return history;
   return mode.kind === "totalReturn"
     ? mergeLivePriceIntoTotalReturns(history, mode.anchor, update, date)

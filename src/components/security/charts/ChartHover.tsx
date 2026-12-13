@@ -1,5 +1,7 @@
 import { formatDate, monthFormatter, numberFormatter } from "@/lib/formatting";
-import type { DailyPrice, PubliclyTradedSecurityBase } from "@/models/Security";
+import type { ChartPricePoint } from "@/lib/totalReturn";
+import type { PubliclyTradedSecurityBase } from "@/models/Security";
+import type { CSSProperties } from "react";
 
 export interface HoverAnchor {
   x: number;
@@ -25,36 +27,68 @@ export function ChartSelectedPriceCard({
   anchor: HoverAnchor;
   chartWidth: number;
   cardDistance: number;
-  point: DailyPrice;
+  point: ChartPricePoint;
   security: PubliclyTradedSecurityBase;
   asTotalReturn: boolean;
 }) {
-  const halfWidth = Math.min(64, chartWidth / 2);
+  const halfWidth = Math.min(80, Math.max(0, chartWidth - 16) / 2);
   const left = Math.min(chartWidth - halfWidth, Math.max(halfWidth, anchor.x));
+  const top = anchor.y - cardDistance;
+  const hoverLeft = Math.min(
+    chartWidth - HOVER_CARD_RIGHT_INSET_PX,
+    Math.max(HOVER_CARD_MIN_LEFT_PX, anchor.x),
+  );
+  const formattedValue = numberFormatter.format(point.average);
+  const animationOrigin = {
+    "--chart-card-start-x": `${hoverLeft - left}px`,
+    "--chart-card-value-width": `${formattedValue.length}ch`,
+  } as CSSProperties;
 
   return (
     <div
-      className="pointer-events-none absolute z-20 w-28 max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-full"
-      style={{ left, top: Math.max(104, anchor.y - cardDistance) }}
+      className="pointer-events-none absolute z-20 w-40 max-w-[calc(100%-1rem)] -translate-x-1/2 -translate-y-full"
+      style={{ left, top }}
     >
-      <div className={`${CARD_SURFACE} origin-bottom px-2.5 py-2 motion-safe:animate-[chart-card-select_400ms_cubic-bezier(0.22,1,0.36,1)_both]`}>
-        <p className="text-xs text-slate-400">{formatDate(point.date)}</p>
-        <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-sm font-semibold">
-          <span>{!asTotalReturn && security.currency?.symbol}</span>{" "}
-          <span className="break-words text-right">{numberFormatter.format(point.average)}</span>
-        </p>
-        {!asTotalReturn && (
-          <div className="mt-1 text-xs text-slate-400">
-            <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-              <span>High</span>{" "}
-              <span className="break-words text-right">{numberFormatter.format(point.high)}</span>
-            </p>
-            <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-              <span>Low</span>{" "}
-              <span className="break-words text-right">{numberFormatter.format(point.low)}</span>
-            </p>
+      <div
+        className="chart-selected-card mx-auto w-full overflow-hidden rounded-lg border border-sky-300/30 bg-gradient-to-b from-[#103653]/90 to-[#08243d]/90 px-3 py-2.5 text-white shadow-[0_12px_30px_rgba(0,0,0,0.35),0_0_18px_rgba(56,189,248,0.12)] motion-safe:animate-[chart-card-select_440ms_cubic-bezier(0.22,1,0.36,1)_both]"
+        style={animationOrigin}
+      >
+        <div className="grid motion-safe:animate-[chart-card-details_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
+          <div className="min-h-0 overflow-hidden">
+            <p className="pb-1 text-[11px] font-medium tracking-wide text-sky-200/75">{formatDate(point.date)}</p>
           </div>
-        )}
+        </div>
+        <p className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 text-sm font-semibold tabular-nums motion-safe:animate-[chart-card-price_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
+          <span className="overflow-hidden whitespace-nowrap text-xs font-medium text-sky-200/80 motion-safe:animate-[chart-card-currency_440ms_cubic-bezier(0.22,1,0.36,1)_both]">{asTotalReturn ? "Return" : security.currency?.symbol}</span>{" "}
+          <span className="break-words text-right text-slate-50">{formattedValue}</span>
+        </p>
+        <div className="grid motion-safe:animate-[chart-card-details_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
+          <div className="min-h-0 overflow-hidden">
+            <div className="mt-2 space-y-1 border-t border-sky-200/15 pt-2 text-xs tabular-nums text-slate-400">
+              {asTotalReturn ? (
+                <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+                  <span>Price</span>{" "}
+                  <span className="break-words text-right text-slate-200">
+                    {point.underlyingPrice !== undefined && Number.isFinite(point.underlyingPrice)
+                      ? [security.currency?.symbol, numberFormatter.format(point.underlyingPrice)].filter(Boolean).join(" ")
+                      : "N/A"}
+                  </span>
+                </p>
+              ) : (
+                <>
+                  <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+                    <span>High</span>{" "}
+                    <span className="break-words text-right text-slate-200">{numberFormatter.format(point.high)}</span>
+                  </p>
+                  <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+                    <span>Low</span>{" "}
+                    <span className="break-words text-right text-slate-200">{numberFormatter.format(point.low)}</span>
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -142,7 +176,7 @@ export function ChartHoverLabels({
       {showValueHoverCard && (
         <div
           className={`pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap px-2 py-1 text-xs font-semibold ${CARD_SURFACE}`}
-          style={{ left: cardLeft, top: Math.max(18, anchor.y - cardDistance) }}
+          style={{ left: cardLeft, top: anchor.y - cardDistance }}
         >
           {valueLabel}
         </div>
