@@ -14,7 +14,6 @@ export function isValidTotalReturnBaseValue(value: number) {
 /** Total-return points carry no OHLC data; the chart-shaped copy repeats the value in every price field. */
 function toChartPoint(point: { date: string; value: number }): DailyPrice {
   return {
-    id: Date.parse(`${point.date}T00:00:00Z`),
     date: point.date,
     open: point.value,
     close: point.value,
