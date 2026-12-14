@@ -37,11 +37,12 @@ export function PriceSummary({
         type="button"
         onClick={onUpdate}
         disabled={isUpdating}
-        className="mt-5 inline-flex items-center gap-2 rounded-xl border border-sky-300/35 bg-sky-400/10 px-4 py-2 text-sm font-semibold text-sky-100 shadow-sm transition-colors hover:bg-sky-400/20 hover:shadow-[0_0_14px_rgba(56,189,248,0.25)] focus-visible:border-sky-300 disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-5 inline-flex min-h-9 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-slate-400 transition-[color,filter,transform] enabled:cursor-pointer enabled:hover:text-sky-200 enabled:hover:drop-shadow-[0_0_6px_rgba(56,189,248,0.65)] focus-visible:text-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <RefreshCw size={16} />
-        Update
+        <RefreshCw size={22} className={isUpdating ? "motion-safe:animate-spin" : undefined} />
+        {isUpdating ? "Updating..." : "Update"}
       </button>
+      <span className="sr-only" role="status">{isUpdating ? "Updating security" : ""}</span>
       {updateFeedback && (
         <p
           role={updateFeedback.tone === "error" ? "alert" : "status"}

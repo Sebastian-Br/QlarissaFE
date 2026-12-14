@@ -10,6 +10,7 @@ export function getSecurity(
   id: number,
   settings: SecurityGraphSettings,
   signal?: AbortSignal,
+  fresh = false,
 ): Promise<Security> {
   const query = new URLSearchParams({
     id: String(id),
@@ -21,19 +22,17 @@ export function getSecurity(
       if (value !== null && value !== undefined) query.set(key, String(value));
     }
   }  const url = `${BASE_URL}/api/Security/Get?${query}`;
-  return sharedRequest(
-    `security:${query}`,
-    async () => {
-      const response = await authenticatedFetch(url, {
-        headers: { accept: "application/json" },
-      });
+  const request = async () => {
+    const response = await authenticatedFetch(url, {
+      headers: { accept: "application/json" },
+      signal: fresh ? signal : undefined,
+    });
 
-      if (!response.ok) throw new Error("Unable to load security.");
+    if (!response.ok) throw new Error("Unable to load security.");
 
-      return response.json() as Promise<Security>;
-    },
-    signal,
-  );
+    return response.json() as Promise<Security>;
+  };
+  return fresh ? request() : sharedRequest(`security:${query}`, request, signal);
 }
 
 export async function updateSecurity(id: number): Promise<void> {

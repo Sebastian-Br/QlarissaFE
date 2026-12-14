@@ -12,7 +12,6 @@ import { PriceHistoryChart } from "@/components/security/charts/PriceHistoryChar
 import { TypeSpecificDetails } from "@/components/security/details/TypeSpecificDetails";
 import { PriceSummary } from "@/components/security/PriceSummary";
 import { SecurityHeader } from "@/components/security/SecurityHeader";
-import { UpdatingOverlay } from "@/components/security/UpdatingOverlay";
 import { GraphSettingsProvider } from "@/hooks/GraphSettingsProvider";
 import { useLivePrices } from "@/hooks/useLivePrices";
 import { useGraphSettings } from "@/hooks/useGraphSettings";
@@ -40,7 +39,10 @@ function SecurityDetailContent() {
   const [seriesMode, setSeriesMode] = useState<SeriesMode>({ kind: "price" });
   const [error, setError] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [updateFeedback, setUpdateFeedback] = useState<UpdateFeedback | null>(null);
+  const updateRequest = useRef(0);
+  const lastLoadedRefreshVersion = useRef(0);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clearFeedbackTimer = useCallback(() => {
     if (feedbackTimer.current !== null) clearTimeout(feedbackTimer.current);
@@ -63,20 +65,28 @@ function SecurityDetailContent() {
     setSecurity(null);
     setGraphHistory([]);
     setSeriesMode({ kind: "price" });
+    setIsUpdating(false);
+    setUpdateFeedback(null);
+    clearFeedbackTimer();
     if (!Number.isInteger(securityId) || securityId < 1) {
       setError(true);
       return;
     }
     setError(false);
+  }, [securityId, clearFeedbackTimer]);
+
+  useEffect(() => () => {
+    updateRequest.current += 1;
   }, [securityId]);
 
   useEffect(() => {
     if (!Number.isInteger(securityId) || securityId < 1 || !graphSettings.ready || !securitySettings || graphSettings.invalidTotalReturnBase)
       return;
     const controller = new AbortController();
-    getSecurity(securityId, securitySettings, controller.signal)
+    getSecurity(securityId, securitySettings, controller.signal, refreshVersion > lastLoadedRefreshVersion.current)
       .then((loadedSecurity) => {
         if (controller.signal.aborted) return;
+        lastLoadedRefreshVersion.current = refreshVersion;
         // Series, mode and anchor are derived from the same response so live updates never mix series.
         const mode: SeriesMode = securitySettings.asTotalReturn
           ? {
@@ -101,36 +111,34 @@ function SecurityDetailContent() {
           setError(true);
       });
     return () => controller.abort();
-  }, [securityId, graphSettings.ready, graphSettings.invalidTotalReturnBase, securitySettings, latestLiveUpdateRef]);
+  }, [securityId, graphSettings.ready, graphSettings.invalidTotalReturnBase, securitySettings, latestLiveUpdateRef, refreshVersion]);
 
   const handleUpdate = async () => {
     if (isUpdating) return;
 
+    const request = ++updateRequest.current;
     setIsUpdating(true);
     clearFeedbackTimer();
     setUpdateFeedback(null);
     try {
       await updateSecurity(securityId);
-      window.location.reload();
+      if (request !== updateRequest.current) return;
+      setRefreshVersion((version) => version + 1);
     } catch (cause) {
+      if (request !== updateRequest.current) return;
       setUpdateFeedback(toUpdateFeedback(cause));
       feedbackTimer.current = setTimeout(() => {
         feedbackTimer.current = null;
         setUpdateFeedback(null);
       }, UPDATE_FEEDBACK_DURATION_MS);
-      setIsUpdating(false);
+    } finally {
+      if (request === updateRequest.current) setIsUpdating(false);
     }
   };
 
   return (
-    <main
-      className="min-h-screen bg-[#02182c] text-slate-100"
-      aria-busy={isUpdating}
-    >
-      <div
-        className="mx-auto w-full max-w-[1500px] px-5 py-6 sm:px-8 lg:px-12"
-        inert={isUpdating || undefined}
-      >
+    <main className="min-h-screen bg-[#02182c] text-slate-100">
+      <div className="mx-auto w-full max-w-[1500px] px-5 py-6 sm:px-8 lg:px-12">
         <header className="flex items-center justify-between border-b border-sky-100/10 pb-6">
           <Link
             href="/dashboard"
@@ -227,7 +235,6 @@ function SecurityDetailContent() {
           </div>
         )}
       </div>
-      {isUpdating && <UpdatingOverlay />}
     </main>
   );
 }

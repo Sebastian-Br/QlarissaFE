@@ -153,9 +153,9 @@ export function ChartSettingsButton({
         event.stopPropagation();
         onToggle();
       }}
-      className="pointer-events-auto absolute right-4 top-4 z-50 grid h-9 w-9 place-items-center rounded-lg border border-sky-200/15 bg-[#08243d]/80 text-slate-400 shadow-sm transition-colors hover:bg-slate-800 hover:text-slate-200 focus-visible:border-sky-400"
+      className="pointer-events-auto absolute right-4 top-4 z-50 grid h-9 w-9 cursor-pointer place-items-center rounded-lg text-slate-400 transition-[color,filter,transform] hover:text-sky-200 hover:drop-shadow-[0_0_6px_rgba(56,189,248,0.65)] focus-visible:text-sky-200"
     >
-      <Settings size={17} />
+      <Settings size={22} />
     </button>
   );
 }

@@ -88,6 +88,25 @@ test("security requests surface unsuccessful responses", async () => {
   }
 });
 
+test("a fresh security request does not reuse an older in-flight response", async () => {
+  const pending = [];
+  globalThis.securityTestFetch = (url, options) => new Promise((resolve) => pending.push({ resolve, options }));
+  const settings = { dataSource: 0, plotType: 0, asTotalReturn: false, totalReturnBaseValue: 100, bounds: null };
+  const controller = new AbortController();
+  try {
+    const older = getSecurity(42, settings);
+    const fresh = getSecurity(42, settings, controller.signal, true);
+    assert.equal(pending.length, 2);
+    assert.equal(pending[1].options.signal, controller.signal);
+    pending[1].resolve(Response.json({ id: 42, result: "updated" }));
+    pending[0].resolve(Response.json({ id: 42, result: "old" }));
+    assert.equal((await fresh).result, "updated");
+    assert.equal((await older).result, "old");
+  } finally {
+    delete globalThis.securityTestFetch;
+  }
+});
+
 test("update failures map to safe user messages without ids or raw server text", async () => {
   const cases = [
     [400, "The external API returned no price history after 2026-12-11 for security with ID '4'; nothing was updated.", "info", /up to date/i],
