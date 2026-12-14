@@ -12,15 +12,18 @@ export function ChartSurface({
   chartRef,
   handlers,
   children,
+  height,
 }: {
   chartRef: RefObject<HTMLDivElement | null>;
   handlers: ChartPointerHandlers;
   children: ReactNode;
+  height?: string;
 }) {
   return (
     <div
       ref={chartRef}
       className="relative h-[clamp(20rem,55vw,33.75rem)] cursor-default touch-none select-none rounded-xl border border-sky-200/10 bg-[#061d32] p-3"
+      style={height ? { height } : undefined}
       {...handlers}
     >
       {children}
@@ -30,8 +33,10 @@ export function ChartSurface({
 
 export function ChartGridLines({
   yTicks,
+  plotTop = PLOT.top,
 }: {
   yTicks: { ratio: number; position: number }[];
+  plotTop?: number;
 }) {
   return (
     <>
@@ -61,7 +66,7 @@ export function ChartGridLines({
       <line
         x1={PLOT.left}
         x2={PLOT.left}
-        y1={PLOT.top}
+        y1={plotTop}
         y2={PLOT.bottom}
         stroke="#7dd3fc"
         strokeOpacity="0.35"

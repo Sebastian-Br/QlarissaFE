@@ -11,7 +11,7 @@ import { Info } from "lucide-react";
 import { useChartPointer } from "@/hooks/useChartPointer";
 import { useChartViewport } from "@/hooks/useChartViewport";
 import {
-  PLOT,
+  PRICE_PLOT,
   clientToPlotX,
   clientToPlotY,
   circleTouchesPlot,
@@ -114,7 +114,7 @@ const PriceSeries = memo(function PriceSeries({
   const circlePixelRadius =
     cursorPixel
       ? (cursorPixel.chartHeight - 26) *
-        (PLOT.height / 100) *
+        (PRICE_PLOT.height / 100) *
         (dynamicRadiusPercent / 100)
       : 0;
   return (
@@ -126,7 +126,7 @@ const PriceSeries = memo(function PriceSeries({
       aria-label={`${name} ${asTotalReturn ? "total return" : "price history"} chart`}
       className="pointer-events-none h-full w-full overflow-visible"
     >
-      <ChartGridLines yTicks={yTicks} />
+      <ChartGridLines yTicks={yTicks} plotTop={PRICE_PLOT.top} />
       <path
         d={path}
         fill="none"
@@ -261,8 +261,8 @@ export function PriceHistoryChart({
     const max = canUseLog ? Math.log(maxValue) : maxValue;
     const range = max - min || 1;
     const toY = (value: number) =>
-      PLOT.top +
-      ((max - (canUseLog ? Math.log(value) : value)) / range) * PLOT.height;
+      PRICE_PLOT.top +
+      ((max - (canUseLog ? Math.log(value) : value)) / range) * PRICE_PLOT.height;
     return { canUseLog, minValue, min, max, toY };
   }, [logScale, visibleHistory]);
 
@@ -312,7 +312,7 @@ export function PriceHistoryChart({
               : index === 0
                 ? numberFormatter.format(value)
                 : axisNumberFormatter.format(value),
-            position: Math.max(PLOT.top, Math.min(PLOT.bottom, toY(value))),
+            position: Math.max(PRICE_PLOT.top, Math.min(PRICE_PLOT.bottom, toY(value))),
           };
         })
       : [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
@@ -340,9 +340,9 @@ export function PriceHistoryChart({
     (clientX: number, clientY: number, box: DOMRect): PriceHover | null => {
       if (!plotPoints.length) return null;
       if (hoverBehavior === "never") return null;
-      if (!isInsidePlot(box, clientX, clientY)) return null;
+      if (!isInsidePlot(box, clientX, clientY, PRICE_PLOT)) return null;
       const cursorX = clientToPlotX(box, clientX);
-      const cursorY = clientToPlotY(box, clientY);
+      const cursorY = clientToPlotY(box, clientY, PRICE_PLOT);
       const plotIndex = findHoveredPlotIndex(
         plotPoints,
         cursorX,
@@ -351,6 +351,7 @@ export function PriceHistoryChart({
         hoverBehavior === "always",
         (box.width - 26) / 100,
         (box.height - 26) / 100,
+        PRICE_PLOT,
       );
       if (plotIndex < 0) return null;
       const plot = plotPoints[plotIndex];
@@ -400,7 +401,7 @@ export function PriceHistoryChart({
       if (box) {
         setCursorPlot({
           x: clientToPlotX(box, event.clientX),
-          y: clientToPlotY(box, event.clientY),
+          y: clientToPlotY(box, event.clientY, PRICE_PLOT),
         });
         setCursorPixel({
           x: event.clientX - box.left,
@@ -413,7 +414,7 @@ export function PriceHistoryChart({
   };
 
   const dynamicCircleRadius =
-    (PLOT.height * dynamicRadius) / 100;
+    (PRICE_PLOT.height * dynamicRadius) / 100;
   const dynamicCircleTouches = useMemo(
     () => {
       if (!cursorPlot) return false;
@@ -426,6 +427,7 @@ export function PriceHistoryChart({
         dynamicCircleRadius,
         (chart.width - 26) / 100,
         (chart.height - 26) / 100,
+        PRICE_PLOT,
       );
     },
     [cursorPlot, dynamicCircleRadius, plotPoints],
@@ -450,7 +452,11 @@ export function PriceHistoryChart({
 
   return (
     <section className="relative">
-      <ChartSurface chartRef={chartRef} handlers={surfaceHandlers}>
+      <ChartSurface
+        chartRef={chartRef}
+        handlers={surfaceHandlers}
+        height="clamp(22rem, 60.5vw, 37.125rem)"
+      >
         <div className="pointer-events-none absolute left-4 right-16 top-4 z-10 flex items-start justify-between gap-2">
           <h2 className="text-lg font-semibold text-slate-100 sm:text-xl">
             {asTotalReturn ? "Total returns" : "Prices"}

@@ -8,6 +8,13 @@ export const PLOT = {
   height: 76,
 };
 
+const PRICE_PLOT_TOP = 14;
+export const PRICE_PLOT = {
+  ...PLOT,
+  top: PRICE_PLOT_TOP,
+  height: PLOT.bottom - PRICE_PLOT_TOP,
+};
+
 const SURFACE_PADDING_PX = 12;
 const SURFACE_BORDER_PX = 1;
 const SURFACE_INSET_PX = SURFACE_PADDING_PX + SURFACE_BORDER_PX;
@@ -24,7 +31,7 @@ export function clientToPlotX(box: DOMRect, clientX: number) {
   );
 }
 
-export function isInsidePlot(box: DOMRect, clientX: number, clientY: number) {
+export function isInsidePlot(box: DOMRect, clientX: number, clientY: number, plot = PLOT) {
   const plotX =
     ((clientX - box.left - SURFACE_INSET_PX) /
       (box.width - SURFACE_INSET_PX * 2)) *
@@ -34,18 +41,18 @@ export function isInsidePlot(box: DOMRect, clientX: number, clientY: number) {
       (box.height - SURFACE_INSET_PX * 2)) *
     100;
   return (
-    plotX >= PLOT.left &&
-    plotX <= PLOT.right &&
-    plotY >= PLOT.top &&
-    plotY <= PLOT.bottom
+    plotX >= plot.left &&
+    plotX <= plot.right &&
+    plotY >= plot.top &&
+    plotY <= plot.bottom
   );
 }
 
-export function clientToPlotY(box: DOMRect, clientY: number) {
+export function clientToPlotY(box: DOMRect, clientY: number, plot = PLOT) {
   return Math.max(
-    PLOT.top,
+    plot.top,
     Math.min(
-      PLOT.bottom,
+      plot.bottom,
       ((clientY - box.top - SURFACE_INSET_PX) /
         (box.height - SURFACE_INSET_PX * 2)) *
         100,
@@ -91,12 +98,13 @@ export function circleTouchesPlot(
   radius: number,
   plotWidthScale = 1,
   plotHeightScale = 1,
+  plot = PLOT,
 ) {
   if (
-    circleX < PLOT.left ||
-    circleX > PLOT.right ||
-    circleY < PLOT.top ||
-    circleY > PLOT.bottom
+    circleX < plot.left ||
+    circleX > plot.right ||
+    circleY < plot.top ||
+    circleY > plot.bottom
   )
     return false;
 
@@ -133,12 +141,13 @@ export function findHoveredPlotIndex(
   alwaysHover: boolean,
   plotWidthScale = 1,
   plotHeightScale = 1,
+  plot = PLOT,
 ) {
   if (
-    plotX < PLOT.left ||
-    plotX > PLOT.right ||
-    plotY < PLOT.top ||
-    plotY > PLOT.bottom
+    plotX < plot.left ||
+    plotX > plot.right ||
+    plotY < plot.top ||
+    plotY > plot.bottom
   )
     return -1;
 
@@ -158,7 +167,7 @@ export function findHoveredPlotIndex(
   }
 
   if (alwaysHover) return nearestIndex;
-  const radius = (PLOT.height * dynamicRadius) / 100;
+  const radius = (plot.height * dynamicRadius) / 100;
   return circleTouchesPlot(
     points,
     plotX,
@@ -166,6 +175,7 @@ export function findHoveredPlotIndex(
     radius,
     plotWidthScale,
     plotHeightScale,
+    plot,
   )
     ? nearestIndex
     : -1;
