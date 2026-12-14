@@ -14,6 +14,7 @@ import {
   registerUser,
 } from "@/api/accountApi"
 import { getCurrencies } from "@/api/currencyApi"
+import { readApiFailure } from "@/api/problemDetails"
 import type { Currency } from "@/models/Currency"
 import {
   Tooltip,
@@ -155,8 +156,8 @@ export default function UserRegistration() {
     if (res.ok) {
       router.push("/login")
     } else {
-      const errorText = await res.text()
-      setError(errorText || "Registration failed")
+      const { message } = await readApiFailure(res)
+      setError(message ?? "Registration failed")
     }
   }
 
@@ -261,7 +262,7 @@ export default function UserRegistration() {
             {passwordStatus === "unavailable" && <p className="text-sm text-red-300" role="alert">Use uppercase and lowercase letters, a number, and a symbol.</p>}
           </div>
 
-          {error && <p className="text-sm text-red-500" role="alert">{error}</p>}
+          {error && <p className="whitespace-pre-line text-sm text-red-500" role="alert">{error}</p>}
 
           <Tooltip>
             <TooltipTrigger asChild>

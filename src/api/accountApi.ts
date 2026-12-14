@@ -17,6 +17,7 @@ export async function checkUsernameAvailability(username: string, signal?: Abort
     headers: { accept: "*/*" },
   });
 
+  if (!response.ok) throw new Error("Unable to check username availability.");
   return response.json();
 }
 
@@ -26,6 +27,7 @@ export async function checkEmailAvailability(email: string, signal?: AbortSignal
     headers: { accept: "*/*" },
   });
 
+  if (!response.ok) throw new Error("Unable to check email availability.");
   return response.json();
 }
 

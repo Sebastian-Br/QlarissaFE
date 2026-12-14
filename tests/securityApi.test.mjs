@@ -10,9 +10,11 @@ const compile = async (path) => ts.transpileModule(
 const dataModule = (code) => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 const shared = dataModule(await compile("../src/api/sharedRequest.ts"));
 const auth = dataModule("export const authenticatedFetch = (...args) => globalThis.securityTestFetch(...args);");
+const problems = dataModule(await compile("../src/api/problemDetails.ts"));
 const feedbackModule = dataModule(await compile("../src/api/updateFeedback.ts"));
 const source = (await compile("../src/api/securityApi.ts"))
   .replace('"./authenticatedFetch"', JSON.stringify(auth))
+  .replace('"./problemDetails"', JSON.stringify(problems))
   .replace('"./sharedRequest"', JSON.stringify(shared))
   .replace('"./updateFeedback"', JSON.stringify(feedbackModule));
 const { getSecurity, updateSecurity } = await import(dataModule(source));
@@ -108,15 +110,25 @@ test("a fresh security request does not reuse an older in-flight response", asyn
 });
 
 test("update failures map to safe user messages without ids or raw server text", async () => {
+  const problem = (body, status) => Response.json(body, {
+    status,
+    headers: { "Content-Type": "application/problem+json" },
+  });
+  const legacy = "The external API returned no price history after 2026-12-11 for security with ID '4'; nothing was updated.";
   const cases = [
-    [400, "The external API returned no price history after 2026-12-11 for security with ID '4'; nothing was updated.", "info", /up to date/i],
-    [503, "The external API is not reachable; security with ID '4' was not updated.", "error", /unreachable/i],
-    [400, "Security with ID '4' has no usable last price history date", "error", /could not be completed/i],
-    [500, "System.Exception: secret stack trace", "error", /could not be completed/i],
+    [problem({ code: "no_new_history", detail: "Technical text for ID '4'", traceId: "secret" }, 400), "info", /up to date/i],
+    [problem({ code: "other_problem", detail: legacy }, 400), "error", /could not be completed/i],
+    [problem({ detail: legacy }, 400), "error", /could not be completed/i],
+    [new Response(`{"detail":"${legacy}`, { status: 400 }), "error", /could not be completed/i],
+    [new Response(legacy, { status: 400 }), "info", /up to date/i],
+    [problem({ detail: "The upstream failed for ID '4'." }, 503), "error", /unreachable/i],
+    [new Response(null, { status: 503 }), "error", /unreachable/i],
+    [new Response("Security with ID '4' has no usable last price history date", { status: 400 }), "error", /could not be completed/i],
+    [new Response("System.Exception: secret stack trace", { status: 500 }), "error", /could not be completed/i],
   ];
   try {
-    for (const [status, body, tone, pattern] of cases) {
-      globalThis.securityTestFetch = async () => new Response(body, { status });
+    for (const [response, tone, pattern] of cases) {
+      globalThis.securityTestFetch = async () => response;
       const error = await updateSecurity(4).then(() => null, (cause) => cause);
       assert.equal(error.feedback.tone, tone);
       assert.match(error.feedback.message, pattern);

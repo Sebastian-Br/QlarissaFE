@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { loginAsUser } from "@/api/accountApi"
 import { setAccessToken } from "@/api/authenticatedFetch"
+import { readApiFailure } from "@/api/problemDetails"
 
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -32,8 +33,8 @@ export default function UserRegistration() {
         setAccessToken(token);
         router.push("/dashboard")
       } else {
-        const errorText = await res.text()
-        setError(errorText || "Login failed")
+        const { message } = await readApiFailure(res)
+        setError(message ?? "Login failed")
       }
     }
 
@@ -64,7 +65,7 @@ export default function UserRegistration() {
               <Label htmlFor="password" className="text-slate-300">Password</Label>
               <Input type="password" id="password" placeholder="your password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} className="h-11 border-sky-200/15 !bg-[#061d32]/70 text-slate-100 placeholder:text-slate-500 focus-visible:border-sky-400" />
             </div>
-            {error && <p className="rounded-lg border border-rose-300/25 bg-rose-400/10 px-3 py-2 text-sm text-rose-200" role="alert">{error}</p>}
+            {error && <p className="whitespace-pre-line rounded-lg border border-rose-300/25 bg-rose-400/10 px-3 py-2 text-sm text-rose-200" role="alert">{error}</p>}
             <Button type="submit" className="h-11 w-full bg-sky-400 font-semibold text-slate-950 hover:bg-sky-300">Sign in</Button>
           </form>
         </CardContent>

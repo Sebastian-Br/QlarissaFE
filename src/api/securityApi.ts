@@ -1,6 +1,7 @@
 import type { Security } from "@/models/Security";
 import type { SecurityGraphSettings } from "@/models/GraphSettings";
 import { authenticatedFetch } from "./authenticatedFetch";
+import { readApiFailure } from "./problemDetails";
 import { sharedRequest } from "./sharedRequest";
 import { UpdateSecurityError, classifyUpdateFailure } from "./updateFeedback";
 
@@ -46,6 +47,6 @@ export async function updateSecurity(id: number): Promise<void> {
 
   if (response.status === 200) return;
 
-  const body = await response.text().catch(() => "");
-  throw new UpdateSecurityError(classifyUpdateFailure(response.status, body));
+  const failure = await readApiFailure(response);
+  throw new UpdateSecurityError(classifyUpdateFailure(response.status, failure));
 }

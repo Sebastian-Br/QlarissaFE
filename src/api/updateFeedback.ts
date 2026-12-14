@@ -1,3 +1,5 @@
+import type { ApiFailure } from "./problemDetails";
+
 export type UpdateFeedback = {
   tone: "info" | "error";
   message: string;
@@ -31,10 +33,14 @@ export class UpdateSecurityError extends Error {
   }
 }
 
-/** The backend reports update failures as plain text; only known, safe cases get a specific message. */
-export function classifyUpdateFailure(status: number, body: string): UpdateFeedback {
+export function classifyUpdateFailure(status: number, failure: ApiFailure): UpdateFeedback {
   if (status === 503) return UNAVAILABLE_FEEDBACK;
-  if (status === 400 && /returned no price history/i.test(body)) return UP_TO_DATE_FEEDBACK;
+  if (status === 400) {
+    const noNewHistory = failure.code
+      ? failure.code === "no_new_history"
+      : failure.legacyPlainText && /returned no price history/i.test(failure.message ?? "");
+    if (noNewHistory) return UP_TO_DATE_FEEDBACK;
+  }
   return GENERIC_UPDATE_FEEDBACK;
 }
 

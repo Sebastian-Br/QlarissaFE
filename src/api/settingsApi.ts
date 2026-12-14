@@ -8,6 +8,7 @@ import {
   type GraphSettings,
 } from "@/models/GraphSettings";
 import { authenticatedFetch } from "./authenticatedFetch";
+import { readApiFailure } from "./problemDetails";
 import { sharedRequest } from "./sharedRequest";
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
@@ -31,8 +32,8 @@ function authHeaders(json = false): HeadersInit {
 
 async function ensureOk(response: Response, fallback: string): Promise<void> {
   if (response.ok) return;
-  const message = (await response.text()).trim();
-  throw new SettingsApiError(message || fallback, response.status);
+  const { message } = await readApiFailure(response);
+  throw new SettingsApiError(message ?? fallback, response.status);
 }
 
 /** Loads the stored settings of the given data sources in one request; sources without stored settings are omitted. */

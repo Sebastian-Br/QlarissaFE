@@ -10,8 +10,10 @@ const compile = async (path) => ts.transpileModule(
 const dataModule = (code) => `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
 const shared = dataModule(await compile("../src/api/sharedRequest.ts"));
 const auth = dataModule("export const authenticatedFetch = (...args) => globalThis.storeTestFetch(...args);");
+const problems = dataModule(await compile("../src/api/problemDetails.ts"));
 const api = await import(dataModule((await compile("../src/api/settingsApi.ts"))
   .replace('"./authenticatedFetch"', JSON.stringify(auth))
+  .replace('"./problemDetails"', JSON.stringify(problems))
   .replace('"./sharedRequest"', JSON.stringify(shared))));
 const { GraphSettingsStore } = await import(dataModule(await compile("../src/lib/graphSettingsStore.ts")));
 

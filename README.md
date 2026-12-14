@@ -11,6 +11,8 @@ The Qlarissa frontend is a React and TypeScript application built with the Next.
 
 Set `NEXT_PUBLIC_API_BASE_URL` in `.env` to the backend base URL. This public environment variable is embedded in the browser bundle by Next.js and must contain only the API base URL, never a secret.
 
+The API uses `application/problem+json` for errors. Account and settings requests use the problem messages, while security updates map HTTP statuses and known problem codes to fixed user-facing messages. Legacy text errors remain supported during rollout.
+
 ## Development
 
 ```sh
