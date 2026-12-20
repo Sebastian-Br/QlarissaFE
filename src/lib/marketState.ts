@@ -58,3 +58,24 @@ export function formatObservedAt(value: string): string {
 export function describeObservation(observation: MarketStateObservation): string {
   return `${marketStateLabels[observation.state]}, first observed ${formatObservedAt(observation.observedAtUtc)}`;
 }
+
+export const MARKET_STATE_DAY_MS = 24 * 60 * 60 * 1000;
+
+export function marketStateSegments(observations: MarketStateObservation[], now: number, days: number) {
+  const start = now - days * MARKET_STATE_DAY_MS;
+  const ordered = observations
+    .map((observation) => ({ observation, time: parseObservedAt(observation.observedAtUtc).getTime() }))
+    .filter(({ time }) => time <= now)
+    .sort((a, b) => a.time - b.time);
+  const preceding = ordered.filter(({ time }) => time < start).at(-1);
+  const visible = ordered.filter(({ time }) => time >= start);
+  const entries = preceding ? [preceding, ...visible] : visible;
+
+  return entries.map(({ observation, time }, index) => ({
+    observation,
+    start: Math.max(start, time),
+    end: entries[index + 1]?.time ?? now,
+    previousState: index > 0 ? entries[index - 1].observation.state : undefined,
+    observedInWindow: time >= start,
+  }));
+}

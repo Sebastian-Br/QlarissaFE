@@ -12,7 +12,7 @@ type IntegerSettingDefinition = {
   type: "integer";
   defaultValue: number;
   minimum: number;
-  maximum: number;
+  maximum?: number;
   step?: number;
   profiles: readonly DeviceProfile[];
 };
@@ -80,6 +80,12 @@ export const DISPLAY_SETTING_REGISTRY = {
     step: 2,
     profiles: allProfiles,
   },
+  "chart.marketState.days": {
+    type: "integer",
+    defaultValue: 2,
+    minimum: 1,
+    profiles: allProfiles,
+  },
   "dashboard.layout": {
     type: "json",
     defaultValue: '{"version":1,"watchlists":{}}',
@@ -126,9 +132,9 @@ export function isValidDisplaySettingValue(
   if (definition.type === "integer") {
     return (
       typeof value === "number" &&
-      Number.isInteger(value) &&
+      Number.isSafeInteger(value) &&
       value >= definition.minimum &&
-      value <= definition.maximum &&
+      (!("maximum" in definition) || value <= definition.maximum) &&
       (value - definition.minimum) %
         (("step" in definition ? definition.step : undefined) ?? 1) ===
         0

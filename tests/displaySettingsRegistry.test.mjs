@@ -37,6 +37,18 @@ test("unregistered keys and invalid stored values are rejected", () => {
   );
 });
 
+test("market state history days default to two and require a positive safe integer", () => {
+  const key = "chart.marketState.days";
+  assert.equal(registry.defaultDisplaySetting(key), 2);
+  assert.equal(registry.isDisplaySettingAllowedForProfile(key, "desktop"), true);
+  assert.equal(registry.isDisplaySettingAllowedForProfile(key, "mobile"), true);
+  assert.equal(registry.decodeDisplaySetting(key, "1"), 1);
+  assert.equal(registry.decodeDisplaySetting(key, "30"), 30);
+  assert.equal(registry.decodeDisplaySetting(key, "0"), null);
+  assert.equal(registry.decodeDisplaySetting(key, "1.5"), null);
+  assert.equal(registry.decodeDisplaySetting(key, "9007199254740992"), null);
+});
+
 test("json settings accept bounded object documents only", () => {
   const layout = '{"version":1,"watchlists":{"1":[0,0]}}';
   assert.equal(registry.decodeDisplaySetting("dashboard.layout", layout), layout);
