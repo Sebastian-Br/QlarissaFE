@@ -6,6 +6,8 @@ export interface ChartPointerHandlers {
   onPointerMove: PointerEventHandler<HTMLDivElement>;
   onPointerDown: PointerEventHandler<HTMLDivElement>;
   onPointerUp: PointerEventHandler<HTMLDivElement>;
+  onPointerCancel?: PointerEventHandler<HTMLDivElement>;
+  onLostPointerCapture?: PointerEventHandler<HTMLDivElement>;
 }
 
 export function ChartSurface({

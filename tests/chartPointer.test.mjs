@@ -63,3 +63,73 @@ test("price chart hover follows the inset plot while other charts retain their b
   assert.equal(findHoveredPlotIndex(points, 50, PRICE_PLOT.top, 2, false, 1, 1, PRICE_PLOT), 0);
   assert.equal(findHoveredPlotIndex(points, 50, PLOT.top, 2, true, 1, 1, PRICE_PLOT), -1);
 });
+
+test("right button never starts a pan or triggers a chart tap", () => {
+  let handlers;
+  let pans = 0;
+  let taps = 0;
+  let captures = 0;
+  function PointerChart() {
+    handlers = useChartPointer({
+      viewport: {
+        pointerPosition: null, setPointerPosition() {}, setPan() { pans++; },
+        pan: 0, pointCount: 10, maxPan: 5,
+      },
+      axisWidth: 100,
+      getHover: () => "point",
+      onTap: () => { taps++; },
+    }).pointerHandlers;
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(PointerChart));
+  const event = {
+    button: 2, buttons: 2, pointerType: "mouse", pointerId: 1, clientX: 10, clientY: 10,
+    preventDefault() {},
+    currentTarget: {
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      setPointerCapture() { captures++; },
+      hasPointerCapture() { return false; },
+    },
+  };
+  handlers.onPointerDown(event);
+  handlers.onPointerMove({ ...event, clientX: 30 });
+  handlers.onPointerUp(event);
+  assert.deepEqual({ pans, taps, captures }, { pans: 0, taps: 0, captures: 0 });
+});
+
+test("primary-button drags do not tap, including vertical and return-to-origin movement", () => {
+  let handlers;
+  let taps = 0;
+  function PointerChart() {
+    handlers = useChartPointer({
+      viewport: {
+        pointerPosition: null, setPointerPosition() {}, setPan() {},
+        pan: 0, pointCount: 10, maxPan: 5,
+      },
+      axisWidth: 100,
+      getHover: () => "point",
+      onTap: () => { taps++; },
+    }).pointerHandlers;
+    return null;
+  }
+  renderToStaticMarkup(React.createElement(PointerChart));
+  const event = {
+    button: 0, buttons: 1, pointerType: "mouse", pointerId: 1, clientX: 10, clientY: 10,
+    preventDefault() {},
+    currentTarget: {
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      setPointerCapture() {},
+      hasPointerCapture() { return false; },
+    },
+  };
+  for (const movement of [{ clientX: 30 }, { clientY: 30 }]) {
+    handlers.onPointerDown(event);
+    handlers.onPointerMove({ ...event, ...movement });
+    handlers.onPointerMove(event);
+    handlers.onPointerUp({ ...event, buttons: 0 });
+  }
+  assert.equal(taps, 0);
+  handlers.onPointerDown(event);
+  handlers.onPointerUp({ ...event, buttons: 0 });
+  assert.equal(taps, 1);
+});

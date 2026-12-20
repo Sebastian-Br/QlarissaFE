@@ -26,6 +26,11 @@ import {
 } from "@/lib/chart/timeAxis";
 import { getPriceChartHistory } from "@/lib/chart/dateBounds";
 import { calculateVisibleCagr } from "@/lib/chart/cagr";
+import {
+  reduceChartComparison,
+  type ChartComparisonAction,
+  type ChartComparisonSelection,
+} from "@/lib/chart/comparison";
 import type { ChartPricePoint } from "@/lib/totalReturn";
 import {
   axisNumberFormatter,
@@ -55,6 +60,7 @@ import {
 } from "./ChartSettings";
 import { formatTickValue, roundTickValue } from "@/lib/axisTicks";
 import { TotalReturnSettings } from "./TotalReturnSettings";
+import { ChartComparison } from "./ChartComparison";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import type { useGraphSettings } from "@/hooks/useGraphSettings";
 import { GraphDataSource } from "@/models/GraphSettings";
@@ -188,6 +194,9 @@ export function PriceHistoryChart({
   );
   const [showSettings, setShowSettings] = useState(false);
   const [selected, setSelected] = useState<PriceHover | null>(null);
+  const [comparison, setComparison] = useState<ChartComparisonSelection | null>(null);
+  const comparisonRef = useRef<ChartComparisonSelection | null>(null);
+  const comparisonPointer = useRef<number | null>(null);
   const [chartWidth, setChartWidth] = useState(0);
   const [chartSize, setChartSize] = useState<{ width: number; height: number } | null>(null);
   const [cursorPixel, setCursorPixel] = useState<{
@@ -196,6 +205,34 @@ export function PriceHistoryChart({
     chartHeight: number;
   } | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
+
+  const updateComparison = useCallback((action: ChartComparisonAction) => {
+    const next = reduceChartComparison(comparisonRef.current, action);
+    comparisonRef.current = next;
+    setComparison(next);
+  }, []);
+
+  useEffect(() => {
+    const clearComparison = () => {
+      comparisonPointer.current = null;
+      updateComparison({ type: "end" });
+    };
+    const dismissOutside = (event: globalThis.PointerEvent) => {
+      if (
+        event.button === 0 &&
+        comparisonRef.current?.locked &&
+        (!(event.target instanceof Node) ||
+          !chartRef.current?.contains(event.target) ||
+          isChartOverlay(event.target))
+      ) updateComparison({ type: "clear" });
+    };
+    window.addEventListener("blur", clearComparison);
+    document.addEventListener("pointerdown", dismissOutside, true);
+    return () => {
+      window.removeEventListener("blur", clearComparison);
+      document.removeEventListener("pointerdown", dismissOutside, true);
+    };
+  }, [updateComparison]);
 
   const indexAtPlotX = useCallback(
     (plotX: number, items: ChartPricePoint[]) =>
@@ -336,6 +373,16 @@ export function PriceHistoryChart({
       ? hoverAnchor(chartSize, selectedPoint.x, selectedPoint.y)
       : null;
 
+  const comparisonPoints = useMemo(() => {
+    if (!comparison || !chartSize) return null;
+    const first = plotPoints.find((item) => item.date === comparison.first);
+    const second = plotPoints.find((item) => item.date === comparison.second);
+    return {
+      first: first ? { point: first.point, anchor: hoverAnchor(chartSize, first.x, first.y) } : null,
+      second: second ? { point: second.point, anchor: hoverAnchor(chartSize, second.x, second.y) } : null,
+    };
+  }, [chartSize, comparison, plotPoints]);
+
   const getHover = useCallback(
     (clientX: number, clientY: number, box: DOMRect): PriceHover | null => {
       if (!plotPoints.length) return null;
@@ -373,14 +420,19 @@ export function PriceHistoryChart({
     viewport,
     axisWidth,
     getHover,
-    onTap: (next) =>
+    onTap: (next) => {
+      if (comparisonRef.current?.locked) {
+        updateComparison({ type: "clear" });
+        return;
+      }
       setSelected((current) =>
         !next
           ? null
           : current?.point.date === next.point.date
             ? null
             : next,
-      ),
+      );
+    },
   });
 
   const surfaceHandlers = {
@@ -391,6 +443,33 @@ export function PriceHistoryChart({
       setCursorPixel(null);
     },
     onPointerMove: (event: PointerEvent<HTMLDivElement>) => {
+      if (comparisonPointer.current === event.pointerId) {
+        if (comparisonRef.current?.locked && event.button === 0) {
+          if (event.buttons & 1) pointerHandlers.onPointerDown(event);
+          else pointerHandlers.onPointerUp(event);
+          return;
+        }
+        if (event.button === 0 && (event.buttons & 1)) {
+          const next = getHover(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+          updateComparison({ type: "move", second: next?.point.date ?? null });
+          updateComparison({ type: "lock" });
+          return;
+        }
+        if (comparisonRef.current?.locked) {
+          pointerHandlers.onPointerMove(event);
+          return;
+        }
+        if (!(event.buttons & 2)) {
+          comparisonPointer.current = null;
+          updateComparison({ type: "end" });
+          if (event.currentTarget.hasPointerCapture(event.pointerId))
+            event.currentTarget.releasePointerCapture(event.pointerId);
+          return;
+        }
+        const next = getHover(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+        updateComparison({ type: "move", second: next?.point.date ?? null });
+        return;
+      }
       if (isChartOverlay(event.target)) {
         setPointerPosition(null);
         setCursorPlot(null);
@@ -410,6 +489,44 @@ export function PriceHistoryChart({
         });
       }
       pointerHandlers.onPointerMove(event);
+    },
+    onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
+      if (comparisonRef.current?.locked) {
+        if (event.button === 0) pointerHandlers.onPointerDown(event);
+        return;
+      }
+      if (event.button !== 2) {
+        pointerHandlers.onPointerDown(event);
+        return;
+      }
+      if (event.buttons !== 2 || isChartOverlay(event.target)) return;
+      const initial = getHover(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+      if (!initial) return;
+      event.preventDefault();
+      comparisonPointer.current = event.pointerId;
+      updateComparison({ type: "start", first: initial.point.date });
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    onPointerUp: (event: PointerEvent<HTMLDivElement>) => {
+      if (comparisonPointer.current === event.pointerId && !(event.buttons & 2)) {
+        comparisonPointer.current = null;
+        updateComparison({ type: "end" });
+        pointerHandlers.onPointerMove(event);
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+          event.currentTarget.releasePointerCapture(event.pointerId);
+        return;
+      }
+      pointerHandlers.onPointerUp(event);
+    },
+    onPointerCancel: () => {
+      comparisonPointer.current = null;
+      updateComparison({ type: "end" });
+      pointerHandlers.onPointerCancel();
+    },
+    onLostPointerCapture: () => {
+      comparisonPointer.current = null;
+      updateComparison({ type: "end" });
+      pointerHandlers.onLostPointerCapture();
     },
   };
 
@@ -487,16 +604,30 @@ export function PriceHistoryChart({
               yearTicks={yearTicks}
               tickLabels={tickLabels}
             />
-            {selected && selectedAnchor && (
+            {selected && selectedAnchor && selected.point.date !== comparison?.first && (
               <ChartPointMarker key={`marker-${selected.point.date}`} anchor={selectedAnchor} selected />
             )}
-            {hovered && visibleIds.has(hovered.point.date) && (
+            {comparisonPoints?.first && (
+              <ChartPointMarker anchor={comparisonPoints.first.anchor} />
+            )}
+            {comparisonPoints?.second && comparison?.first !== comparison?.second && (
+              <ChartPointMarker anchor={comparisonPoints.second.anchor} />
+            )}
+            {comparisonPoints?.first && comparisonPoints.second && comparison?.first !== comparison?.second && (
+              <ChartComparison
+                first={comparisonPoints.first}
+                second={comparisonPoints.second}
+                currency={security.currency?.symbol}
+                asTotalReturn={asTotalReturn}
+              />
+            )}
+            {!comparison && hovered && visibleIds.has(hovered.point.date) && (
               <ChartCrosshair
                 anchor={hovered}
                 showMarker={hovered.point.date !== selected?.point.date}
               />
             )}
-            {hovered && hoveredDate && (
+            {!comparison && hovered && hoveredDate && (
               <ChartHoverLabels
                 anchor={hovered}
                 date={hoveredDate}
@@ -508,7 +639,7 @@ export function PriceHistoryChart({
               />
             )}
             {axisLabels}
-            {selected && selectedAnchor && selectedPoint && (
+            {!comparison && selected && selectedAnchor && selectedPoint && (
               <ChartSelectedPriceCard
                 key={`card-${selected.point.date}`}
                 anchor={selectedAnchor}
