@@ -136,7 +136,7 @@ textarea::placeholder {
 
 @keyframes chart-point-select {
   from { transform: scale(1); }
-  to { transform: scale(1.6); }
+  to { transform: scale(1.4); }
 }
 
 @keyframes chart-comparison-line {

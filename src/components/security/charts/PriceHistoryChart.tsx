@@ -608,10 +608,10 @@ export function PriceHistoryChart({
               <ChartPointMarker key={`marker-${selected.point.date}`} anchor={selectedAnchor} selected />
             )}
             {comparisonPoints?.first && (
-              <ChartPointMarker anchor={comparisonPoints.first.anchor} />
+              <ChartCrosshair anchor={comparisonPoints.first.anchor} showMarker selected={comparison?.locked} />
             )}
             {comparisonPoints?.second && comparison?.first !== comparison?.second && (
-              <ChartPointMarker anchor={comparisonPoints.second.anchor} />
+              <ChartCrosshair anchor={comparisonPoints.second.anchor} showMarker selected={comparison?.locked} />
             )}
             {comparisonPoints?.first && comparisonPoints.second && comparison?.first !== comparison?.second && (
               <ChartComparison

@@ -31,7 +31,7 @@ const chartUrl = await compile("../src/components/security/charts/ChartHover.tsx
   "@/lib/formatting": formattingUrl,
   "react/jsx-runtime": jsxRuntimeUrl,
 });
-const { ChartHoverLabels, ChartSelectedPriceCard } = await import(chartUrl);
+const { ChartCrosshair, ChartHoverLabels, ChartSelectedPriceCard } = await import(chartUrl);
 const { numberFormatter } = await import(formattingUrl);
 
 const props = {
@@ -41,6 +41,20 @@ const props = {
   point: { date: "2026-01-02", average: 100, high: 125, low: 90 },
   security: { currency: { symbol: "USD" } },
 };
+
+test("comparison crosshairs keep axis dots while upgrading locked point markers", () => {
+  const anchor = { x: 100, y: 200, axisX: 20, axisY: 300 };
+  const render = (selected) => renderToStaticMarkup(
+    React.createElement(ChartCrosshair, { anchor, showMarker: true, selected }),
+  );
+  for (const selected of [false, true]) {
+    const html = render(selected);
+    assert.match(html, /left:100px;top:300px/);
+    assert.match(html, /left:20px;top:200px/);
+    assert.match(html, /left:100px;top:200px/);
+    assert.equal(html.includes("chart-point-select"), selected);
+  }
+});
 
 test("price selection shows the high above the low without repeating currency", () => {
   const html = renderToStaticMarkup(

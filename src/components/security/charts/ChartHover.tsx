@@ -109,7 +109,7 @@ export function ChartPointMarker({
     >
       <div
         className={`h-2 w-2 rounded-full border border-sky-100 bg-sky-300 shadow-[0_0_10px_3px_rgba(56,189,248,0.75)] ${
-          selected ? "motion-reduce:scale-[1.6] motion-safe:animate-[chart-point-select_400ms_cubic-bezier(0.22,1,0.36,1)_both]" : ""
+          selected ? "motion-reduce:scale-[1.4] motion-safe:animate-[chart-point-select_400ms_cubic-bezier(0.22,1,0.36,1)_both]" : ""
         }`}
       />
     </div>
@@ -119,14 +119,16 @@ export function ChartPointMarker({
 export function ChartCrosshair({
   anchor,
   showMarker = false,
+  selected = false,
 }: {
   anchor: HoverAnchor;
   showMarker?: boolean;
+  selected?: boolean;
 }) {
   return (
     <>
       {showMarker && (
-        <ChartPointMarker anchor={anchor} />
+        <ChartPointMarker anchor={anchor} selected={selected} />
       )}
       <div
         aria-hidden="true"
