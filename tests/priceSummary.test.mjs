@@ -45,7 +45,8 @@ test("updating disables the action and announces the spinning progress indicator
   assert.match(updating, /disabled=""/);
   assert.match(updating, /motion-safe:animate-spin/);
   assert.match(updating, /role="status">Updating security/);
-  assert.match(updating, />Updating\.\.\.<\/button>/);
+  assert.match(updating, />Update<\/button>/);
+  assert.doesNotMatch(updating, />Updating\.\.\.<\/button>/);
   assert.doesNotMatch(idle, /disabled=""|animate-spin|Updating security/);
   assert.match(idle, />Update<\/button>/);
 });

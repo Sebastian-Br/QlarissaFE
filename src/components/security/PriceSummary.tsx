@@ -40,7 +40,7 @@ export function PriceSummary({
         className="mt-5 inline-flex min-h-9 items-center gap-2 rounded-lg px-1 text-sm font-semibold text-slate-400 transition-[color,filter,transform] enabled:cursor-pointer enabled:hover:text-sky-200 enabled:hover:drop-shadow-[0_0_6px_rgba(56,189,248,0.65)] focus-visible:text-sky-200 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <RefreshCw size={22} className={isUpdating ? "motion-safe:animate-spin" : undefined} />
-        {isUpdating ? "Updating..." : "Update"}
+        Update
       </button>
       <span className="sr-only" role="status">{isUpdating ? "Updating security" : ""}</span>
       {updateFeedback && (
