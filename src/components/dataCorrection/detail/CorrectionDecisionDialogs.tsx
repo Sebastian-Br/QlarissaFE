@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
-import { Star } from "lucide-react";
+import { AlertTriangle, Star } from "lucide-react";
 import { CorrectionStatusBadge } from "@/components/dataCorrection/CorrectionBadges";
 import {
   CorrectionDialog,
@@ -16,6 +16,7 @@ import {
   approvalOutcome,
   measureMessage,
   orderApprovalOptions,
+  revisionBaseLabel,
   type AnyCorrectionRevision,
 } from "@/lib/dataCorrectionDetail";
 import { correctionActionTitle, formatRelativeTime } from "@/lib/dataCorrectionList";
@@ -28,21 +29,26 @@ interface DecisionDialogProps {
 }
 
 /**
- * Approves one revision. The fix candidate is pinned at the top and preselected (otherwise the latest revision); the
- * preview tells whether the request ends up approved as requested or approved with changes.
+ * Approves one revision, which applies it to the stored market data. The fix candidate is pinned at the top and
+ * preselected (otherwise the latest revision) unless it cannot be applied; revisions the server reports a problem for
+ * (e.g. the stored data changed since they were made) are shown with the reason and cannot be chosen. The preview tells
+ * whether the request ends up approved as requested or approved with changes. error is the server's last failure message.
  */
 export function ApproveDialog({
   detail,
   now,
   isSubmitting,
+  error,
   onClose,
   onApprove,
-}: DecisionDialogProps & { now: number; onApprove: (revisionNumber: number, message: string) => void }) {
+}: DecisionDialogProps & { now: number; error: string | null; onApprove: (revisionNumber: number, message: string) => void }) {
   const groupName = useId();
   const options = orderApprovalOptions(detail.revisions as AnyCorrectionRevision[], detail.fixCandidateRevisionNumber);
-  const [selectedNumber, setSelectedNumber] = useState<number | null>(options[0]?.number ?? null);
+  const [selectedNumber, setSelectedNumber] = useState<number | null>(
+    () => (options.find((option) => !option.problem) ?? null)?.number ?? null,
+  );
   const [message, setMessage] = useState("");
-  const selected = options.find((option) => option.number === selectedNumber) ?? null;
+  const selected = options.find((option) => option.number === selectedNumber && !option.problem) ?? null;
   const messageLength = measureMessage(message, detail.maxMessageLength);
   const canSubmit = selected !== null && !messageLength.isOverLimit && !isSubmitting;
 
@@ -52,20 +58,23 @@ export function ApproveDialog({
   };
 
   return (
-    <CorrectionDialog title="Approve request" description="Choose the revision to approve. Applying it to the market data follows later." onClose={onClose} wide>
+    <CorrectionDialog title="Approve request" description="Choose the revision to approve. Approving applies it to the stored market data right away." onClose={onClose} wide>
       <form onSubmit={submit} className="flex flex-col gap-5">
         <fieldset>
           <legend className="text-sm text-slate-400">Revision</legend>
           <div role="radiogroup" className="mt-2 flex flex-col gap-2">
             {options.map((revision) => {
-              const isSelected = revision.number === selectedNumber;
+              const isSelected = revision.number === selected?.number;
+              const problemId = `${groupName}-problem-${revision.number}`;
               return (
                 <label
                   key={revision.number}
-                  className={`flex cursor-pointer gap-3 rounded-xl border px-4 py-3 transition-[border-color,background-color,box-shadow] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-400 ${
-                    isSelected
-                      ? "border-sky-300/60 bg-sky-400/10 shadow-[0_0_16px_-6px_rgba(56,189,248,0.6)]"
-                      : "border-sky-200/10 bg-slate-950/40 hover:border-sky-300/35"
+                  className={`flex gap-3 rounded-xl border px-4 py-3 transition-[border-color,background-color,box-shadow] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-400 ${
+                    revision.problem
+                      ? "cursor-not-allowed border-amber-300/15 bg-slate-950/30 opacity-80"
+                      : isSelected
+                        ? "cursor-pointer border-sky-300/60 bg-sky-400/10 shadow-[0_0_16px_-6px_rgba(56,189,248,0.6)]"
+                        : "cursor-pointer border-sky-200/10 bg-slate-950/40 hover:border-sky-300/35"
                   }`}
                 >
                   <input
@@ -74,7 +83,8 @@ export function ApproveDialog({
                     value={revision.number}
                     checked={isSelected}
                     onChange={() => setSelectedNumber(revision.number)}
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || Boolean(revision.problem)}
+                    aria-describedby={revision.problem ? problemId : undefined}
                     className="mt-1 accent-sky-300"
                   />
                   <span className="min-w-0 flex-1">
@@ -93,6 +103,12 @@ export function ApproveDialog({
                       {revision.isByRequester && <span>(requester)</span>}
                       <span>· {formatRelativeTime(revision.createdAt, now)}</span>
                     </span>
+                    {revision.problem && (
+                      <span id={problemId} className="mt-1.5 flex items-start gap-1.5 !text-xs text-amber-200/90">
+                        <AlertTriangle size={13} aria-hidden="true" className="mt-px shrink-0" />
+                        <span>Cannot be applied: {revision.problem}</span>
+                      </span>
+                    )}
                   </span>
                 </label>
               );
@@ -110,13 +126,26 @@ export function ApproveDialog({
             </p>
             <DataPointComparison
               kind={detail.kind}
-              original={detail.original}
+              original={selected.baseData ?? detail.original}
+              originalLabel={revisionBaseLabel(detail.original, selected)}
               proposed={selected.proposedData}
               operation={selected.operation}
               proposedLabel={`Revision ${selected.number}`}
-              caption={`Revision ${selected.number} compared with the original data point`}
+              caption={`Revision ${selected.number} compared with the stored data point it was made against`}
             />
           </div>
+        )}
+        {!selected && options.length > 0 && (
+          <p className="rounded-xl border border-amber-300/25 bg-amber-400/[0.06] px-4 py-3 text-sm text-amber-100">
+            No revision can be applied to the stored data as it is now. Propose a revision based on the current values first.
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-300/30 bg-rose-400/[0.08] px-4 py-3 text-sm text-rose-100">
+            <AlertTriangle size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </p>
         )}
 
         <MessageField label="Message" value={message} onChange={setMessage} maxLength={detail.maxMessageLength} disabled={isSubmitting} rows={2} />

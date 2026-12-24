@@ -1,9 +1,9 @@
 "use client";
 
-import { Flag, FlagOff, GitCommitVertical, MessageSquare, ShieldCheck, Star } from "lucide-react";
+import { AlertTriangle, Flag, FlagOff, GitCommitVertical, MessageSquare, ShieldCheck, Star } from "lucide-react";
 import { DataPointComparison } from "@/components/dataCorrection/detail/DataPointComparison";
 import { ParticipantName } from "@/components/dataCorrection/detail/ParticipantName";
-import { type AnyCorrectionRevision, type CorrectionTrailItem } from "@/lib/dataCorrectionDetail";
+import { revisionBaseLabel, type AnyCorrectionRevision, type CorrectionTrailItem } from "@/lib/dataCorrectionDetail";
 import { correctionActionTitle, formatRelativeTime } from "@/lib/dataCorrectionList";
 import { formatDateTime } from "@/lib/formatting";
 import type { CorrectionMessage, CorrectionRequestDetail } from "@/models/DataCorrection";
@@ -139,13 +139,20 @@ function RevisionItem({
       <div className="mt-3">
         <DataPointComparison
           kind={detail.kind}
-          original={detail.original}
+          original={revision.baseData ?? detail.original}
+          originalLabel={revisionBaseLabel(detail.original, revision)}
           proposed={revision.proposedData}
           operation={revision.operation}
           proposedLabel={`Revision ${revision.number}`}
-          caption={`Revision ${revision.number} compared with the original data point`}
+          caption={`Revision ${revision.number} compared with the stored data point it was made against`}
         />
       </div>
+      {revision.problem && (
+        <p className="mt-3 flex items-start gap-2 rounded-xl border border-amber-300/25 bg-amber-400/[0.06] px-3 py-2 !text-xs text-amber-100">
+          <AlertTriangle size={13} aria-hidden="true" className="mt-px shrink-0" />
+          <span>Cannot be applied as it is: {revision.problem}</span>
+        </p>
+      )}
     </article>
   );
 }

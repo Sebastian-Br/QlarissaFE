@@ -72,6 +72,13 @@ export interface CorrectionRevision<TData> {
   operation: CorrectionOperation;
   /** Null for a deletion. */
   proposedData: TData | null;
+  /**
+   * The stored data point the revision was made against (the original for revision 1); null for a missing data point.
+   * It differs from the original when the stored data changed in between, e.g. after a split rescaled it.
+   */
+  baseData?: TData | null;
+  /** For a pending request: why the revision cannot be applied (approved) as it is now; null if it can. */
+  problem?: string | null;
 }
 
 export interface CorrectionMessage {
@@ -119,6 +126,11 @@ interface CorrectionRequestDetailBase<K extends CorrectionKind> {
    * revise), so the revision form can reject them inline like the server does; null otherwise.
    */
   storedDataPointDates?: string[] | null;
+  /**
+   * For a pending request: the security's last stored day. Corrections cannot affect later days (neither the reported nor a
+   * proposed date); null for closed requests.
+   */
+  lastStoredDate?: string | null;
   /** Oldest first; revision 1 is the requester's initial proposal. */
   revisions: CorrectionRevision<CorrectionDataByKind[K]>[];
 }

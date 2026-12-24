@@ -8,6 +8,7 @@ const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const {
+  revisionBaseLabel,
   compareDataPoints,
   allowedOperations,
   buildCorrectionTrail,
@@ -186,4 +187,12 @@ test("editing a field clears only that field's error", () => {
     withoutEditedFieldErrors({ open: "a", close: "b" }, { open: "1", close: "2" }, { open: "1.5", close: "2" }),
     { close: "b" },
   );
+});
+
+test("a revision is compared with its base data, labelled as such only when it differs from the original", () => {
+  const original = { payoutDate: "2024-03-01", payoutAmount: 2 };
+  assert.equal(revisionBaseLabel(original, { baseData: { payoutDate: "2024-03-01", payoutAmount: 2 } }), "Original");
+  assert.equal(revisionBaseLabel(original, {}), "Original", "legacy revisions without base data use the original");
+  assert.equal(revisionBaseLabel(original, { baseData: { payoutDate: "2024-03-01", payoutAmount: 1 } }), "Stored when revised");
+  assert.equal(revisionBaseLabel(null, { baseData: null }), "Original");
 });

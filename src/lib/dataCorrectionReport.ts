@@ -13,13 +13,15 @@ type AnyDataPoint = CorrectionDataByKind[CorrectionKind];
 /**
  * A data point a user can report from a chart selection. The original is the stored data point, or null for a missing
  * one; date is the selected date. For a missing data point, storedDates lists the dates that already have a stored data
- * point of that kind, which can only be corrected, not added.
+ * point of that kind, which can only be corrected, not added. lastStoredDate is the security's last stored day:
+ * corrections cannot affect later days.
  */
 export interface CorrectionReportTarget {
   kind: CorrectionKind;
   date: string;
   original: AnyDataPoint | null;
   storedDates?: readonly string[];
+  lastStoredDate?: string | null;
 }
 
 const dateOnly = (value: string) => value.slice(0, 10);
@@ -34,6 +36,27 @@ const kindNames: Record<CorrectionKind, string> = {
 export function alreadyStoredMessage(kind: CorrectionKind, date: string): string {
   return `A ${kindNames[kind]} is already stored for ${date}. Report it as a correction (update) instead.`;
 }
+
+/** The message for a date after the security's last stored day; the server uses the same wording. */
+export function afterLastStoredDayMessage(date: string, lastStoredDate: string): string {
+  return `${date} is after the security's last stored day (${lastStoredDate}). Corrections cannot affect days that the automatic updates have not stored yet.`;
+}
+
+/**
+ * The security's last stored day: the latest date of its stored daily prices (the server tracks the same day), or null
+ * without stored prices.
+ */
+export function lastStoredPriceDate(priceHistory: readonly { date: string }[]): string | null {
+  let last: string | null = null;
+  for (const price of priceHistory) {
+    const day = dateOnly(price.date);
+    if (last === null || day > last) last = day;
+  }
+  return last;
+}
+
+const isAfterLastStoredDay = (date: string, lastStoredDate: string | null | undefined): lastStoredDate is string =>
+  Boolean(lastStoredDate) && dateOnly(date) > dateOnly(lastStoredDate as string);
 
 /**
  * Whether a date selected in the price history chart can be reported: only dates with a stored daily price. A live price
@@ -58,34 +81,40 @@ export function priceSelectionReportTargets(
   const day = dateOnly(date);
   const price = priceHistory.find((candidate) => dateOnly(candidate.date) === day);
   if (!price) return [];
+  const lastStoredDate = lastStoredPriceDate(priceHistory);
   const targets: CorrectionReportTarget[] = [
     {
       kind: "dailyPrice",
       date: day,
       original: { date: day, open: price.open, high: price.high, low: price.low, close: price.close, average: price.average },
+      lastStoredDate,
     },
-    { kind: "dailyPrice", date: day, original: null, storedDates: priceHistory.map((candidate) => dateOnly(candidate.date)) },
+    { kind: "dailyPrice", date: day, original: null, storedDates: priceHistory.map((candidate) => dateOnly(candidate.date)), lastStoredDate },
   ];
   if (splits) {
     const split = splits.find((candidate) => dateOnly(candidate.date) === day);
     targets.push(
       split
-        ? { kind: "split", date: day, original: { date: day, splitRatio: split.splitRatio } }
-        : { kind: "split", date: day, original: null, storedDates: splits.map((candidate) => dateOnly(candidate.date)) },
+        ? { kind: "split", date: day, original: { date: day, splitRatio: split.splitRatio }, lastStoredDate }
+        : { kind: "split", date: day, original: null, storedDates: splits.map((candidate) => dateOnly(candidate.date)), lastStoredDate },
     );
   }
   return targets;
 }
 
-/** The selected payout, and a missing payout starting at its date (editable). */
+/**
+ * The selected payout, and a missing payout starting at its date (editable). lastStoredDate is the security's last stored
+ * day (see lastStoredPriceDate).
+ */
 export function payoutSelectionReportTargets(
   payout: { payoutDate: string; payoutAmount: number },
   payouts: readonly { payoutDate: string }[],
+  lastStoredDate: string | null,
 ): CorrectionReportTarget[] {
   const day = dateOnly(payout.payoutDate);
   return [
-    { kind: "dividendPayout", date: day, original: { payoutDate: day, payoutAmount: payout.payoutAmount } },
-    { kind: "dividendPayout", date: day, original: null, storedDates: payouts.map((candidate) => dateOnly(candidate.payoutDate)) },
+    { kind: "dividendPayout", date: day, original: { payoutDate: day, payoutAmount: payout.payoutAmount }, lastStoredDate },
+    { kind: "dividendPayout", date: day, original: null, storedDates: payouts.map((candidate) => dateOnly(candidate.payoutDate)), lastStoredDate },
   ];
 }
 
@@ -102,16 +131,20 @@ export type BuiltCorrectionRequest =
 const dateKey = (kind: CorrectionKind) => (kind === "dividendPayout" ? "payoutDate" : "date");
 
 /**
- * The date field error for a revision that adds a data point at a date that already has a stored one (the server rejects
- * it with the same message); null if the revision is fine. storedDates comes from the request details.
+ * The date field error the server would give a revision (with the same message): a proposed date after the security's
+ * last stored day, or an addition at a date that already has a stored data point. Null if the date is fine. storedDates
+ * and lastStoredDate come from the request details.
  */
-export function storedDateRevisionError(
+export function revisionDateError(
   proposal: CorrectionRevisionProposal,
   storedDates: readonly string[] | null | undefined,
+  lastStoredDate: string | null | undefined,
 ): Record<string, string> | null {
-  if (proposal.operation !== "add" || !proposal.proposedData || !storedDates) return null;
+  if (!proposal.proposedData) return null;
   const key = dateKey(proposal.kind);
   const date = String((proposal.proposedData as unknown as Record<string, string | number>)[key]).slice(0, 10);
+  if (isAfterLastStoredDay(date, lastStoredDate)) return { [key]: afterLastStoredDayMessage(date, lastStoredDate) };
+  if (proposal.operation !== "add" || !storedDates) return null;
   return storedDates.some((stored) => dateOnly(stored) === date) ? { [key]: alreadyStoredMessage(proposal.kind, date) } : null;
 }
 
@@ -142,8 +175,20 @@ export function buildNewCorrectionRequest({
   const fieldErrors = parsed.ok ? {} : { ...parsed.fieldErrors };
   const formErrors = parsed.ok ? [] : [...parsed.formErrors];
 
+  const reportedDateIsAfterLastStoredDay = target.original !== null && isAfterLastStoredDay(target.date, target.lastStoredDate);
+  if (reportedDateIsAfterLastStoredDay) {
+    const message = afterLastStoredDayMessage(target.date, target.lastStoredDate as string);
+    errors.push(message);
+    formErrors.push(message);
+  }
+
   const proposedDate = (draft[dateKey(target.kind)] ?? "").trim();
-  if (!target.original && operation === "add" && !(dateKey(target.kind) in fieldErrors) && target.storedDates?.includes(proposedDate)) {
+  const proposedDateIsReportedDate = reportedDateIsAfterLastStoredDay && proposedDate === target.date;
+  if (operation !== "delete" && !(dateKey(target.kind) in fieldErrors) && !proposedDateIsReportedDate && isAfterLastStoredDay(proposedDate, target.lastStoredDate)) {
+    const message = afterLastStoredDayMessage(proposedDate, target.lastStoredDate);
+    errors.push(message);
+    fieldErrors[dateKey(target.kind)] = message;
+  } else if (!target.original && operation === "add" && !(dateKey(target.kind) in fieldErrors) && target.storedDates?.includes(proposedDate)) {
     const message = alreadyStoredMessage(target.kind, proposedDate);
     errors.push(message);
     fieldErrors[dateKey(target.kind)] = message;

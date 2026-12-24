@@ -37,7 +37,7 @@ export interface CorrectionDetailState {
    * Runs a change, then reloads the request. Returns false if the change failed; a 409 (closed or changed meanwhile)
    * also reloads the request so the user sees its current state.
    */
-  runAction: (action: () => Promise<void>, successMessage?: string) => Promise<boolean>;
+  runAction: (action: () => Promise<void>, successMessage?: string, onFailure?: (message: string) => void) => Promise<boolean>;
 }
 
 const isAbort = (cause: unknown) => cause instanceof DOMException && cause.name === "AbortError";
@@ -121,7 +121,8 @@ export function useCorrectionDetail(requestId: number): CorrectionDetailState {
   }, [requestId, isValidId, reload]);
 
   const runAction = useCallback(
-    async (action: () => Promise<void>, successMessage?: string) => {
+    /** onFailure receives the shown failure message, e.g. so a dialog can stay open and show it too. */
+    async (action: () => Promise<void>, successMessage?: string, onFailure?: (message: string) => void) => {
       setIsActionRunning(true);
       setNotice(null);
       try {
@@ -131,13 +132,14 @@ export function useCorrectionDetail(requestId: number): CorrectionDetailState {
         return true;
       } catch (cause) {
         if (cause instanceof DataCorrectionApiError && cause.status === 409) {
-          setNotice({
-            tone: "warning",
-            message: `${failureMessage(cause, "The request changed meanwhile.")} The request was reloaded, so you see its current state.`,
-          });
+          const message = `${failureMessage(cause, "The request changed meanwhile.")} The request was reloaded, so you see its current state.`;
+          setNotice({ tone: "warning", message });
+          onFailure?.(message);
           reload();
         } else {
-          setNotice({ tone: "error", message: failureMessage(cause, "The change could not be saved.") });
+          const message = failureMessage(cause, "The change could not be saved.");
+          setNotice({ tone: "error", message });
+          onFailure?.(message);
         }
         return false;
       } finally {

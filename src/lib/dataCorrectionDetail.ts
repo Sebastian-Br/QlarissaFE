@@ -67,6 +67,25 @@ export function compareDataPoints(kind: CorrectionKind, original: AnyDataPoint |
   });
 }
 
+const hasSameValues = (left: AnyDataPoint, right: AnyDataPoint): boolean => {
+  const leftValues = left as unknown as Record<string, string | number>;
+  const rightValues = right as unknown as Record<string, string | number>;
+  const keys = new Set([...Object.keys(leftValues), ...Object.keys(rightValues)]);
+  return [...keys].every((key) => leftValues[key] === rightValues[key]);
+};
+
+/**
+ * The column label for the data point a revision is compared with: its base data (the stored data point when it was
+ * made). That is the original unless the stored data changed in between, e.g. after a split rescaled it.
+ */
+export function revisionBaseLabel(
+  original: AnyDataPoint | null,
+  revision: { baseData?: AnyDataPoint | null },
+): "Original" | "Stored when revised" {
+  const base = revision.baseData ?? null;
+  return base === null || original === null || hasSameValues(base, original) ? "Original" : "Stored when revised";
+}
+
 /** Missing data can only be added; existing data can only be updated or deleted. */
 export function allowedOperations(hasOriginal: boolean): CorrectionOperation[] {
   return hasOriginal ? ["update", "delete"] : ["add"];

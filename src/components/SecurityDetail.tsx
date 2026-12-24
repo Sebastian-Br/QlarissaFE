@@ -21,6 +21,7 @@ import { useSecurityWatchlists } from "@/hooks/useSecurityWatchlists";
 import { dateOnlyFromTimestamp } from "@/lib/livePrices";
 import {
   isReportablePriceDate,
+  lastStoredPriceDate,
   payoutSelectionReportTargets,
   priceSelectionReportTargets,
   type CorrectionReportTarget,
@@ -249,7 +250,7 @@ function SecurityDetailContent() {
                 <DividendPayoutChart
                   payouts={security.dividendPayouts}
                   security={security}
-                  onReportPayout={(payout) => setReportTargets(payoutSelectionReportTargets(payout, security.dividendPayouts))}
+                  onReportPayout={(payout) => setReportTargets(payoutSelectionReportTargets(payout, security.dividendPayouts, lastStoredPriceDate(security.priceHistory ?? [])))}
                 />
               )}
             {security.securityType === SecurityType.ETF &&
@@ -258,7 +259,7 @@ function SecurityDetailContent() {
                   payouts={security.distributionEvents}
                   security={security}
                   title="Distributions"
-                  onReportPayout={(payout) => setReportTargets(payoutSelectionReportTargets(payout, security.distributionEvents))}
+                  onReportPayout={(payout) => setReportTargets(payoutSelectionReportTargets(payout, security.distributionEvents, lastStoredPriceDate(security.priceHistory ?? [])))}
                 />
               )}
             {reportTargets && (

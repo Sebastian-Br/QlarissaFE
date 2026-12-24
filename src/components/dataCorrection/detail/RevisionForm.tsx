@@ -9,7 +9,7 @@ import {
   withoutEditedFieldErrors,
   type RevisionDraft,
 } from "@/lib/dataCorrectionDetail";
-import { storedDateRevisionError } from "@/lib/dataCorrectionReport";
+import { revisionDateError } from "@/lib/dataCorrectionReport";
 import type { CorrectionOperation, CorrectionRequestDetail, CorrectionRevisionProposal } from "@/models/DataCorrection";
 import { CorrectionFormErrors, CorrectionValueFields, OperationChoice, todayUtc } from "../CorrectionValueFields";
 import { dialogCancelButtonClass, dialogPrimaryButtonClass } from "./CorrectionDialog";
@@ -40,8 +40,8 @@ export function RevisionForm({
   );
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
-  const storedDateErrorOf = (proposal: CorrectionRevisionProposal) =>
-    storedDateRevisionError(proposal, detail.storedDataPointDates);
+  const dateErrorOf = (proposal: CorrectionRevisionProposal) =>
+    revisionDateError(proposal, detail.storedDataPointDates, detail.lastStoredDate);
 
   const changeDraft = (next: RevisionDraft) => {
     setFieldErrors((current) => withoutEditedFieldErrors(current, draft, next));
@@ -51,9 +51,9 @@ export function RevisionForm({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parsed = parseRevisionDraft(detail.kind, operation, draft, detail.original, todayUtc());
-    const storedDateError = parsed.ok ? storedDateErrorOf(parsed.proposal) : null;
-    if (!parsed.ok || storedDateError) {
-      setFieldErrors(parsed.ok ? storedDateError ?? {} : parsed.fieldErrors);
+    const dateError = parsed.ok ? dateErrorOf(parsed.proposal) : null;
+    if (!parsed.ok || dateError) {
+      setFieldErrors(parsed.ok ? dateError ?? {} : parsed.fieldErrors);
       setFormErrors(parsed.ok ? [] : parsed.formErrors);
       return;
     }

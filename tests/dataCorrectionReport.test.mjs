@@ -10,7 +10,7 @@ const compile = async (path) =>
 const dataModule = (source) => `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`;
 
 const detail = dataModule(await compile("../src/lib/dataCorrectionDetail.ts"));
-const { priceSelectionReportTargets, payoutSelectionReportTargets, reportTargetLabel, buildNewCorrectionRequest, alreadyStoredMessage, isReportablePriceDate, storedDateRevisionError } = await import(
+const { priceSelectionReportTargets, payoutSelectionReportTargets, reportTargetLabel, buildNewCorrectionRequest, alreadyStoredMessage, isReportablePriceDate, revisionDateError, afterLastStoredDayMessage, lastStoredPriceDate } = await import(
   dataModule((await compile("../src/lib/dataCorrectionReport.ts")).replace('"./dataCorrectionDetail"', JSON.stringify(detail)))
 );
 
@@ -20,14 +20,14 @@ const otherPrice = { ...price, date: "2024-06-10T00:00:00" };
 test("a selected date offers its stored daily price, a missing daily price, and its split or a missing split", () => {
   const withSplit = priceSelectionReportTargets("2024-06-07", [price, otherPrice], [{ id: 3, date: "2024-06-07T00:00:00", splitRatio: 4 }]);
   assert.deepEqual(withSplit, [
-    { kind: "dailyPrice", date: "2024-06-07", original: { date: "2024-06-07", open: 10, high: 12, low: 9, close: 11, average: 10.5 } },
-    { kind: "dailyPrice", date: "2024-06-07", original: null, storedDates: ["2024-06-07", "2024-06-10"] },
-    { kind: "split", date: "2024-06-07", original: { date: "2024-06-07", splitRatio: 4 } },
+    { kind: "dailyPrice", date: "2024-06-07", original: { date: "2024-06-07", open: 10, high: 12, low: 9, close: 11, average: 10.5 }, lastStoredDate: "2024-06-10" },
+    { kind: "dailyPrice", date: "2024-06-07", original: null, storedDates: ["2024-06-07", "2024-06-10"], lastStoredDate: "2024-06-10" },
+    { kind: "split", date: "2024-06-07", original: { date: "2024-06-07", splitRatio: 4 }, lastStoredDate: "2024-06-10" },
   ]);
   assert.deepEqual(withSplit.map(reportTargetLabel), ["Daily price", "Missing daily price", "Split"]);
 
   const withoutSplit = priceSelectionReportTargets("2024-06-07", [price], [{ date: "2020-01-02", splitRatio: 2 }]);
-  assert.deepEqual(withoutSplit[2], { kind: "split", date: "2024-06-07", original: null, storedDates: ["2020-01-02"] });
+  assert.deepEqual(withoutSplit[2], { kind: "split", date: "2024-06-07", original: null, storedDates: ["2020-01-02"], lastStoredDate: "2024-06-07" });
   assert.equal(reportTargetLabel(withoutSplit[2]), "Missing split");
 });
 
@@ -43,22 +43,49 @@ test("a live price that is not stored yet offers nothing; securities without spl
 
 test("a revision adding a data point at a stored date gets the server's message on the date field", () => {
   const proposal = { kind: "dividendPayout", operation: "add", proposedData: { payoutDate: "2024-03-01", payoutAmount: 0.3 } };
-  assert.deepEqual(storedDateRevisionError(proposal, ["2024-03-01T00:00:00"]), {
+  assert.deepEqual(revisionDateError(proposal, ["2024-03-01T00:00:00"], null), {
     payoutDate: alreadyStoredMessage("dividendPayout", "2024-03-01"),
   });
-  assert.equal(storedDateRevisionError(proposal, ["2024-03-02"]), null);
-  assert.equal(storedDateRevisionError(proposal, null), null, "without stored dates, only the server checks");
-  assert.equal(storedDateRevisionError({ ...proposal, operation: "update" }, ["2024-03-01"]), null);
+  assert.equal(revisionDateError(proposal, ["2024-03-02"], null), null);
+  assert.equal(revisionDateError(proposal, null, null), null, "without stored dates, only the server checks");
+  assert.equal(revisionDateError({ ...proposal, operation: "update" }, ["2024-03-01"], null), null);
+});
+
+test("a revision may not propose a date after the security's last stored day, whatever its operation", () => {
+  const moved = { kind: "split", operation: "update", proposedData: { date: "2024-06-11", splitRatio: 2 } };
+  assert.deepEqual(revisionDateError(moved, null, "2024-06-10"), { date: afterLastStoredDayMessage("2024-06-11", "2024-06-10") });
+  assert.equal(
+    afterLastStoredDayMessage("2024-06-11", "2024-06-10"),
+    "2024-06-11 is after the security's last stored day (2024-06-10). Corrections cannot affect days that the automatic updates have not stored yet.",
+  );
+  assert.equal(revisionDateError({ ...moved, proposedData: { date: "2024-06-10", splitRatio: 2 } }, null, "2024-06-10"), null);
+  assert.equal(revisionDateError({ kind: "split", operation: "delete", proposedData: null }, null, "2024-06-10"), null);
+  assert.equal(lastStoredPriceDate([otherPrice, price]), "2024-06-10");
+  assert.equal(lastStoredPriceDate([]), null);
+});
+
+test("reports reject the reported and the proposed date after the last stored day, with the server's message", () => {
+  const laterPayout = payoutSelectionReportTargets({ payoutDate: "2024-07-01", payoutAmount: 1 }, [], "2024-06-10")[0];
+  const deletion = build({ target: laterPayout, operation: "delete", draft: {} });
+  assert.deepEqual(deletion.formErrors, [afterLastStoredDayMessage("2024-07-01", "2024-06-10")]);
+  const update = build({ target: laterPayout, operation: "update", draft: { payoutDate: "2024-07-01", payoutAmount: "2" } });
+  assert.deepEqual(update.errors, [afterLastStoredDayMessage("2024-07-01", "2024-06-10")], "the same date is reported once");
+
+  const [, , missingSplit] = priceSelectionReportTargets("2024-06-07", [price, otherPrice], []);
+  const lateSplit = build({ target: missingSplit, operation: "add", draft: { date: "2024-06-12", splitRatio: "2:1" } });
+  assert.deepEqual(lateSplit.fieldErrors, { date: afterLastStoredDayMessage("2024-06-12", "2024-06-10") });
+  assert.equal(build({ target: missingSplit, operation: "add", draft: { date: "2024-06-10", splitRatio: "2:1" } }).ok, true);
 });
 
 test("a selected payout offers the payout and a missing payout, identified by date without an id", () => {
   const targets = payoutSelectionReportTargets(
     { id: 9, payoutDate: "2024-03-01T00:00:00", payoutAmount: 0.24 },
     [{ payoutDate: "2023-03-01T00:00:00" }, { payoutDate: "2024-03-01T00:00:00" }],
+    "2024-06-10",
   );
   assert.deepEqual(targets, [
-    { kind: "dividendPayout", date: "2024-03-01", original: { payoutDate: "2024-03-01", payoutAmount: 0.24 } },
-    { kind: "dividendPayout", date: "2024-03-01", original: null, storedDates: ["2023-03-01", "2024-03-01"] },
+    { kind: "dividendPayout", date: "2024-03-01", original: { payoutDate: "2024-03-01", payoutAmount: 0.24 }, lastStoredDate: "2024-06-10" },
+    { kind: "dividendPayout", date: "2024-03-01", original: null, storedDates: ["2023-03-01", "2024-03-01"], lastStoredDate: "2024-06-10" },
   ]);
   assert.deepEqual(targets.map(reportTargetLabel), ["Dividend payout", "Missing dividend payout"]);
 });
@@ -97,7 +124,7 @@ test("updates and deletions are identified by the stored data point's date, even
   assert.equal(update.ok, true);
   assert.equal(update.request.dataPointDate, "2024-06-07");
 
-  const deletion = build({ target: payoutSelectionReportTargets({ payoutDate: "2024-03-01", payoutAmount: 1 }, [])[0], operation: "delete", draft: {} });
+  const deletion = build({ target: payoutSelectionReportTargets({ payoutDate: "2024-03-01", payoutAmount: 1 }, [], null)[0], operation: "delete", draft: {} });
   assert.deepEqual(deletion.request, {
     kind: "dividendPayout", securityId: 5, dataPointDate: "2024-03-01", operation: "delete",
     explanation: "The exchange reported something else.", proposedData: null,
@@ -128,7 +155,7 @@ test("adding a missing daily price or payout works for a free date and points to
   assert.deepEqual(taken.fieldErrors, { date: alreadyStoredMessage("dailyPrice", "2024-06-10") });
   assert.equal(alreadyStoredMessage("dailyPrice", "2024-06-10"), "A daily price is already stored for 2024-06-10. Report it as a correction (update) instead.");
 
-  const [, missingPayout] = payoutSelectionReportTargets({ payoutDate: "2024-03-01", payoutAmount: 1 }, [{ payoutDate: "2024-03-01" }]);
+  const [, missingPayout] = payoutSelectionReportTargets({ payoutDate: "2024-03-01", payoutAmount: 1 }, [{ payoutDate: "2024-03-01" }], null);
   const payoutTaken = build({ target: missingPayout, operation: "add", draft: { payoutDate: "2024-03-01", payoutAmount: "1.1" } });
   assert.deepEqual(payoutTaken.fieldErrors, { payoutDate: alreadyStoredMessage("dividendPayout", "2024-03-01") });
   const payoutAdded = build({ target: missingPayout, operation: "add", draft: { payoutDate: "2024-09-02", payoutAmount: "1.1" } });

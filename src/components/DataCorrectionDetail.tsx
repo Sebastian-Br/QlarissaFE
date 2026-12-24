@@ -118,7 +118,11 @@ function LoadedDetail({ detail, state }: { detail: CorrectionRequestDetail; stat
     [detail.messages, detail.revisions],
   );
   const messageLength = measureMessage(message, detail.maxMessageLength);
-  const closeDialog = () => setOpenDialog(null);
+  const [approveError, setApproveError] = useState<string | null>(null);
+  const closeDialog = () => {
+    setOpenDialog(null);
+    setApproveError(null);
+  };
 
   const postMessage = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -219,9 +223,16 @@ function LoadedDetail({ detail, state }: { detail: CorrectionRequestDetail; stat
           now={now}
           isSubmitting={isActionRunning}
           onClose={closeDialog}
+          error={approveError}
           onApprove={async (revisionNumber, closingMessage) => {
-            await runAction(() => approveCorrectionRequest(detail.id, revisionNumber, closingMessage.trim()), `Revision ${revisionNumber} was approved.`);
-            closeDialog();
+            setApproveError(null);
+            const approved = await runAction(
+              () => approveCorrectionRequest(detail.id, revisionNumber, closingMessage.trim()),
+              `Revision ${revisionNumber} was approved and applied to the market data.`,
+              setApproveError,
+            );
+            // On failure (e.g. the stored data changed), the dialog stays open with the server's message.
+            if (approved) closeDialog();
           }}
         />
       )}

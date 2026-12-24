@@ -13,7 +13,7 @@ function formatValue(field: FieldComparison, value: string | number | null): str
 }
 
 /**
- * The original data point next to a proposal; changed fields are highlighted. The original is missing for a reported
+ * The original (or another stored) data point next to a proposal; changed fields are highlighted. The original is missing for a reported
  * missing data point, and the proposal is missing for a deletion.
  */
 export function DataPointComparison({
@@ -21,6 +21,7 @@ export function DataPointComparison({
   original,
   proposed,
   operation,
+  originalLabel = "Original",
   proposedLabel,
   caption,
 }: {
@@ -28,6 +29,8 @@ export function DataPointComparison({
   original: AnyDataPoint | null;
   proposed: AnyDataPoint | null;
   operation: CorrectionOperation;
+  /** The label of the left column, e.g. "Stored when revised" when a revision is compared with its own base data. */
+  originalLabel?: string;
   proposedLabel: string;
   caption: string;
 }) {
@@ -41,7 +44,7 @@ export function DataPointComparison({
           <tr className="border-b border-sky-100/10 !text-xs uppercase tracking-wider text-slate-500">
             <th scope="col" className="px-4 py-2 font-medium">Field</th>
             <th scope="col" className="px-4 py-2 font-medium">
-              Original{original === null && <span className="ml-1.5 normal-case tracking-normal text-amber-300/90">(missing)</span>}
+              {originalLabel}{original === null && <span className="ml-1.5 normal-case tracking-normal text-amber-300/90">(missing)</span>}
             </th>
             <th scope="col" className="px-4 py-2 font-medium">
               {proposedLabel}
