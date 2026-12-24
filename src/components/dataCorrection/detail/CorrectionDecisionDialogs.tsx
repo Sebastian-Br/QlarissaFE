@@ -1,0 +1,183 @@
+"use client";
+
+import { useId, useState, type FormEvent } from "react";
+import { Star } from "lucide-react";
+import { CorrectionStatusBadge } from "@/components/dataCorrection/CorrectionBadges";
+import {
+  CorrectionDialog,
+  dialogCancelButtonClass,
+  dialogDangerButtonClass,
+  dialogPrimaryButtonClass,
+} from "@/components/dataCorrection/detail/CorrectionDialog";
+import { DataPointComparison } from "@/components/dataCorrection/detail/DataPointComparison";
+import { MessageField } from "@/components/dataCorrection/detail/MessageField";
+import { ParticipantName } from "@/components/dataCorrection/detail/ParticipantName";
+import {
+  approvalOutcome,
+  measureMessage,
+  orderApprovalOptions,
+  type AnyCorrectionRevision,
+} from "@/lib/dataCorrectionDetail";
+import { correctionActionTitle, formatRelativeTime } from "@/lib/dataCorrectionList";
+import type { CorrectionRequestDetail } from "@/models/DataCorrection";
+
+interface DecisionDialogProps {
+  detail: CorrectionRequestDetail;
+  isSubmitting: boolean;
+  onClose: () => void;
+}
+
+/**
+ * Approves one revision. The fix candidate is pinned at the top and preselected (otherwise the latest revision); the
+ * preview tells whether the request ends up approved as requested or approved with changes.
+ */
+export function ApproveDialog({
+  detail,
+  now,
+  isSubmitting,
+  onClose,
+  onApprove,
+}: DecisionDialogProps & { now: number; onApprove: (revisionNumber: number, message: string) => void }) {
+  const groupName = useId();
+  const options = orderApprovalOptions(detail.revisions as AnyCorrectionRevision[], detail.fixCandidateRevisionNumber);
+  const [selectedNumber, setSelectedNumber] = useState<number | null>(options[0]?.number ?? null);
+  const [message, setMessage] = useState("");
+  const selected = options.find((option) => option.number === selectedNumber) ?? null;
+  const messageLength = measureMessage(message, detail.maxMessageLength);
+  const canSubmit = selected !== null && !messageLength.isOverLimit && !isSubmitting;
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (canSubmit) onApprove(selected.number, message);
+  };
+
+  return (
+    <CorrectionDialog title="Approve request" description="Choose the revision to approve. Applying it to the market data follows later." onClose={onClose} wide>
+      <form onSubmit={submit} className="flex flex-col gap-5">
+        <fieldset>
+          <legend className="text-sm text-slate-400">Revision</legend>
+          <div role="radiogroup" className="mt-2 flex flex-col gap-2">
+            {options.map((revision) => {
+              const isSelected = revision.number === selectedNumber;
+              return (
+                <label
+                  key={revision.number}
+                  className={`flex cursor-pointer gap-3 rounded-xl border px-4 py-3 transition-[border-color,background-color,box-shadow] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-sky-400 ${
+                    isSelected
+                      ? "border-sky-300/60 bg-sky-400/10 shadow-[0_0_16px_-6px_rgba(56,189,248,0.6)]"
+                      : "border-sky-200/10 bg-slate-950/40 hover:border-sky-300/35"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name={groupName}
+                    value={revision.number}
+                    checked={isSelected}
+                    onChange={() => setSelectedNumber(revision.number)}
+                    disabled={isSubmitting}
+                    className="mt-1 accent-sky-300"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-semibold text-white">Revision {revision.number}</span>
+                      <span className="text-slate-400">· {correctionActionTitle(detail.kind, revision.operation)}</span>
+                      {revision.number === detail.fixCandidateRevisionNumber && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-sky-300/40 bg-sky-400/15 px-2 py-0.5 !text-xs font-semibold text-sky-100">
+                          <Star size={11} aria-hidden="true" fill="currentColor" />
+                          Fix candidate
+                        </span>
+                      )}
+                    </span>
+                    <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 !text-xs text-slate-500">
+                      <ParticipantName participant={revision.author} />
+                      {revision.isByRequester && <span>(requester)</span>}
+                      <span>· {formatRelativeTime(revision.createdAt, now)}</span>
+                    </span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {selected && (
+          <div className="flex flex-col gap-3">
+            <p className="flex flex-wrap items-center gap-2 text-sm text-slate-300" aria-live="polite">
+              Outcome: <CorrectionStatusBadge status={approvalOutcome(selected)} />
+              <span className="text-slate-500">
+                {selected.isByRequester ? "This is the requester's own proposal." : "This revision is not the requester's own proposal."}
+              </span>
+            </p>
+            <DataPointComparison
+              kind={detail.kind}
+              original={detail.original}
+              proposed={selected.proposedData}
+              operation={selected.operation}
+              proposedLabel={`Revision ${selected.number}`}
+              caption={`Revision ${selected.number} compared with the original data point`}
+            />
+          </div>
+        )}
+
+        <MessageField label="Message" value={message} onChange={setMessage} maxLength={detail.maxMessageLength} disabled={isSubmitting} rows={2} />
+
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} disabled={isSubmitting} className={dialogCancelButtonClass}>Cancel</button>
+          <button type="submit" disabled={!canSubmit} className={dialogPrimaryButtonClass}>
+            {isSubmitting ? "Approving…" : selected ? `Approve revision ${selected.number}` : "Approve"}
+          </button>
+        </div>
+      </form>
+    </CorrectionDialog>
+  );
+}
+
+/** Rejects the request; the reason is required and becomes the last message. */
+export function RejectDialog({ detail, isSubmitting, onClose, onReject }: DecisionDialogProps & { onReject: (reason: string) => void }) {
+  const [reason, setReason] = useState("");
+  const length = measureMessage(reason, detail.maxMessageLength);
+  const canSubmit = !length.isEmpty && !length.isOverLimit && !isSubmitting;
+
+  return (
+    <CorrectionDialog title="Reject request" description="The reason is shown to everyone in the request's trail." onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSubmit) onReject(reason);
+        }}
+        className="flex flex-col gap-5"
+      >
+        <MessageField label="Reason" value={reason} onChange={setReason} maxLength={detail.maxMessageLength} disabled={isSubmitting} required autoFocus rows={4} />
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} disabled={isSubmitting} className={dialogCancelButtonClass}>Cancel</button>
+          <button type="submit" disabled={!canSubmit} className={dialogDangerButtonClass}>{isSubmitting ? "Rejecting…" : "Reject request"}</button>
+        </div>
+      </form>
+    </CorrectionDialog>
+  );
+}
+
+/** Lets the requester withdraw the request, optionally saying why. */
+export function WithdrawDialog({ detail, isSubmitting, onClose, onWithdraw }: DecisionDialogProps & { onWithdraw: (message: string) => void }) {
+  const [message, setMessage] = useState("");
+  const length = measureMessage(message, detail.maxMessageLength);
+  const canSubmit = !length.isOverLimit && !isSubmitting;
+
+  return (
+    <CorrectionDialog title="Withdraw request?" description="The request will be closed as withdrawn. This cannot be undone." onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canSubmit) onWithdraw(message);
+        }}
+        className="flex flex-col gap-5"
+      >
+        <MessageField label="Why are you withdrawing it?" value={message} onChange={setMessage} maxLength={detail.maxMessageLength} disabled={isSubmitting} autoFocus />
+        <div className="flex justify-end gap-3">
+          <button type="button" onClick={onClose} disabled={isSubmitting} className={dialogCancelButtonClass}>Keep request</button>
+          <button type="submit" disabled={!canSubmit} className={dialogDangerButtonClass}>{isSubmitting ? "Withdrawing…" : "Withdraw request"}</button>
+        </div>
+      </form>
+    </CorrectionDialog>
+  );
+}

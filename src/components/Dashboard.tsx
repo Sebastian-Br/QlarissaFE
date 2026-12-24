@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpRight, BriefcaseBusiness, ChevronDown, Eye, Lock, Search, TrendingUp, Unlock } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, Eye, Lock, Search, TrendingUp, Unlock } from "lucide-react";
 import Link from "next/link";
 import { addSecurity, searchSecuritiesExternally, searchSecuritiesInternally, type SearchResult } from "@/api/dashboardApi";
 import DashboardCanvas from "@/components/dashboard/DashboardCanvas";
+import { HeaderActions } from "@/components/HeaderActions";
 import MovementSignal from "@/components/MovementSignal";
 
 interface Mover {
@@ -212,7 +213,7 @@ export default function Dashboard() {
               </div>
             )}
           </div>
-          <div className="flex items-center justify-start gap-3 lg:justify-end"><button className="flex items-center gap-2 rounded-xl border border-sky-200/15 bg-slate-900/60 px-3 py-2 text-sm font-medium hover:bg-slate-800"><span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-400/15 text-xs text-sky-200">SB</span><ChevronDown size={16} className="text-slate-400" /></button></div>
+          <HeaderActions className="justify-start lg:justify-end" />
         </header>
 
         <DashboardCanvas>

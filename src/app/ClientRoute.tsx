@@ -17,7 +17,14 @@ const SecurityDetail = dynamic(
   { ssr: false },
 );
 
-export type ClientRouteName = "login" | "register" | "dashboard" | "security";
+const DataCorrections = dynamic(() => import("@/components/DataCorrections"), {
+  ssr: false,
+});
+const DataCorrectionDetail = dynamic(() => import("@/components/DataCorrectionDetail"), {
+  ssr: false,
+});
+
+export type ClientRouteName = "login" | "register" | "dashboard" | "security" | "corrections" | "correction";
 
 export function ClientRoute({ route }: { route: ClientRouteName }) {
   switch (route) {
@@ -29,5 +36,9 @@ export function ClientRoute({ route }: { route: ClientRouteName }) {
       return <Dashboard />;
     case "security":
       return <SecurityDetail />;
+    case "corrections":
+      return <DataCorrections />;
+    case "correction":
+      return <DataCorrectionDetail />;
   }
 }

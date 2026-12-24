@@ -61,6 +61,7 @@ import {
 import { formatTickValue, roundTickValue } from "@/lib/axisTicks";
 import { TotalReturnSettings } from "./TotalReturnSettings";
 import { ChartComparison } from "./ChartComparison";
+import { ChartReportButton } from "./ChartReportButton";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import type { useGraphSettings } from "@/hooks/useGraphSettings";
 import { GraphDataSource } from "@/models/GraphSettings";
@@ -167,6 +168,8 @@ export function PriceHistoryChart({
   livePriceDate,
   graphSettings,
   asTotalReturn,
+  onReportDataPoint,
+  canReportDate,
 }: {
   security: PubliclyTradedSecurityBase;
   priceHistory: ChartPricePoint[];
@@ -174,6 +177,10 @@ export function PriceHistoryChart({
   graphSettings: ReturnType<typeof useGraphSettings>;
   /** Whether priceHistory holds total-return values (no OHLC data) rather than prices. */
   asTotalReturn: boolean;
+  /** Opens the data correction report for the selected date; without it, no report symbol is shown. */
+  onReportDataPoint?: (date: string) => void;
+  /** Whether the selected date can be reported, e.g. not for a live price that is not stored yet. Defaults to all dates. */
+  canReportDate?: (date: string) => boolean;
 }) {
   const profile = useDeviceProfile();
   const [logScale, setLogScale] = useDisplaySetting(profile, "chart.security.logScale");
@@ -648,6 +655,12 @@ export function PriceHistoryChart({
                 point={selectedPoint.point}
                 security={security}
                 asTotalReturn={asTotalReturn}
+                action={onReportDataPoint && (!canReportDate || canReportDate(selectedPoint.point.date)) && (
+                  <ChartReportButton
+                    label={`Report incorrect data of ${selectedPoint.point.date}`}
+                    onClick={() => onReportDataPoint(selectedPoint.point.date)}
+                  />
+                )}
               />
             )}
           </>

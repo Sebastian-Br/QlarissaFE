@@ -1,4 +1,5 @@
-import { formatDate, numberFormatter } from "@/lib/formatting";
+import { formatSplitRatio } from "@/lib/dataCorrectionDetail";
+import { formatDate } from "@/lib/formatting";
 import type { Split } from "@/models/Security";
 import { DetailCard } from "./DetailCard";
 
@@ -30,13 +31,18 @@ export function DetailList({
 }
 
 export function SplitsCard({ splits }: { splits: Split[] | undefined }) {
+  // Exact ratios read as N:M (e.g. 3:2, 1:10); other ratios keep the decimal "x:1" form.
+  const formatRatio = (ratio: number) => {
+    const formatted = formatSplitRatio(ratio);
+    return formatted.includes(":") ? formatted : `${formatted}:1`;
+  };
   return (
     <DetailList
       title="Splits"
       items={splits?.map((split) => ({
         id: split.id,
         label: formatDate(split.date),
-        value: `${numberFormatter.format(split.splitRatio)}:1`,
+        value: formatRatio(split.splitRatio),
       }))}
       valueClassName="text-slate-100"
     />
