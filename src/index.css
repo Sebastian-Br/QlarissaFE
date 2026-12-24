@@ -139,6 +139,16 @@ textarea::placeholder {
   to { transform: scale(1.4); }
 }
 
+@keyframes notification-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes notification-dot-pulse {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
+}
+
 @keyframes chart-comparison-line {
   from { transform: scaleX(0); opacity: 0; }
   to { transform: scaleX(1); opacity: 1; }

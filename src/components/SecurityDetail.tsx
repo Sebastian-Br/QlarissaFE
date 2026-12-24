@@ -7,6 +7,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getSecurity, updateSecurity } from "@/api/securityApi";
 import { UPDATE_FEEDBACK_DURATION_MS, toUpdateFeedback, type UpdateFeedback } from "@/api/updateFeedback";
+import { DataIntegrityButton } from "@/components/dataCorrection/DataIntegrityButton";
+import { ReportDataDialog } from "@/components/dataCorrection/ReportDataDialog";
 import { DividendPayoutChart } from "@/components/security/charts/DividendPayoutChart";
 import { PriceHistoryChart } from "@/components/security/charts/PriceHistoryChart";
 import { TypeSpecificDetails } from "@/components/security/details/TypeSpecificDetails";
@@ -17,6 +19,13 @@ import { useLivePrices } from "@/hooks/useLivePrices";
 import { useGraphSettings } from "@/hooks/useGraphSettings";
 import { useSecurityWatchlists } from "@/hooks/useSecurityWatchlists";
 import { dateOnlyFromTimestamp } from "@/lib/livePrices";
+import {
+  isReportablePriceDate,
+  lastStoredPriceDate,
+  payoutSelectionReportTargets,
+  priceSelectionReportTargets,
+  type CorrectionReportTarget,
+} from "@/lib/dataCorrectionReport";
 import { mergeLiveUpdate } from "@/lib/liveSeries";
 import {
   DEFAULT_TOTAL_RETURN_BASE_VALUE,
@@ -41,6 +50,7 @@ function SecurityDetailContent() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [updateFeedback, setUpdateFeedback] = useState<UpdateFeedback | null>(null);
+  const [reportTargets, setReportTargets] = useState<CorrectionReportTarget[] | null>(null);
   const updateRequest = useRef(0);
   const lastLoadedRefreshVersion = useRef(0);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -67,6 +77,7 @@ function SecurityDetailContent() {
     setSeriesMode({ kind: "price" });
     setIsUpdating(false);
     setUpdateFeedback(null);
+    setReportTargets(null);
     clearFeedbackTimer();
     if (!Number.isInteger(securityId) || securityId < 1) {
       setError(true);
@@ -146,13 +157,16 @@ function SecurityDetailContent() {
           >
             Qlarissa<span className="text-sky-400">.</span>
           </Link>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-2 rounded-xl border border-sky-200/15 px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
-          >
-            <ArrowLeft size={16} />
-            Dashboard
-          </Link>
+          <div className="flex items-center gap-3">
+            <DataIntegrityButton />
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-2 rounded-xl border border-sky-200/15 px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
+            >
+              <ArrowLeft size={16} />
+              Dashboard
+            </Link>
+          </div>
         </header>
         {graphSettings.invalidTotalReturnBase && (
           <div role="alert" className="mx-auto mt-10 max-w-xl rounded-xl border border-rose-400/40 bg-rose-950/30 p-5 text-center">
@@ -219,14 +233,43 @@ function SecurityDetailContent() {
               livePriceDate={
                 liveTimestamp ? dateOnlyFromTimestamp(liveTimestamp) : null
               }
+              onReportDataPoint={(date) => {
+                const targets = priceSelectionReportTargets(
+                  date,
+                  security.priceHistory ?? [],
+                  security.securityType === SecurityType.Stock || security.securityType === SecurityType.ETF
+                    ? security.splits ?? []
+                    : null,
+                );
+                if (targets.length > 0) setReportTargets(targets);
+              }}
+              canReportDate={(date) => isReportablePriceDate(date, security.priceHistory ?? [])}
             />
             {security.securityType === SecurityType.Stock &&
               security.dividendPayouts?.length > 0 && (
                 <DividendPayoutChart
                   payouts={security.dividendPayouts}
                   security={security}
+                  onReportPayout={(payout) => setReportTargets(payoutSelectionReportTargets(payout, security.dividendPayouts, lastStoredPriceDate(security.priceHistory ?? [])))}
                 />
               )}
+            {security.securityType === SecurityType.ETF &&
+              security.distributionEvents?.length > 0 && (
+                <DividendPayoutChart
+                  payouts={security.distributionEvents}
+                  security={security}
+                  title="Distributions"
+                  onReportPayout={(payout) => setReportTargets(payoutSelectionReportTargets(payout, security.distributionEvents, lastStoredPriceDate(security.priceHistory ?? [])))}
+                />
+              )}
+            {reportTargets && (
+              <ReportDataDialog
+                securityId={security.id}
+                securityName={security.name}
+                targets={reportTargets}
+                onClose={() => setReportTargets(null)}
+              />
+            )}
             <div className="mt-6">
               <div className="grid content-start gap-6">
                 <TypeSpecificDetails security={security} />

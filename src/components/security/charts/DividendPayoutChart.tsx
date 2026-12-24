@@ -27,8 +27,11 @@ import {
 import {
   ChartCrosshair,
   ChartHoverLabels,
+  ChartPointMarker,
+  ChartSelectedPayoutCard,
   type HoverAnchor,
 } from "./ChartHover";
+import { ChartReportButton } from "./ChartReportButton";
 import {
   ChartSettingsButton,
   ChartSettingsPanel,
@@ -52,9 +55,15 @@ interface DividendHover extends HoverAnchor {
 export function DividendPayoutChart({
   payouts,
   security,
+  onReportPayout,
+  title = "Dividend payouts",
 }: {
   payouts: DividendPayout[];
   security: PubliclyTradedSecurityBase;
+  /** The section title, e.g. "Distributions" for an ETF's distribution events. */
+  title?: string;
+  /** Opens the data correction report for the selected payout; without it, no report symbol is shown. */
+  onReportPayout?: (payout: DividendPayout) => void;
 }) {
   const history = useMemo(
     () => [...payouts].sort((a, b) => a.payoutDate.localeCompare(b.payoutDate)),
@@ -69,6 +78,8 @@ export function DividendPayoutChart({
   const endDate = graphSettings.settings.bounds?.endDate ?? "";
   const [showSettings, setShowSettings] = useState(false);
   const [chartWidth, setChartWidth] = useState(0);
+  const [chartSize, setChartSize] = useState<{ width: number; height: number } | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const chartRef = useRef<HTMLDivElement>(null);
 
   const filteredPayouts = useMemo(
@@ -84,6 +95,7 @@ export function DividendPayoutChart({
     const observer = new ResizeObserver(([entry]) => {
       setChartWidth(entry.contentRect.width);
       const bounds = chart.getBoundingClientRect();
+      setChartSize({ width: bounds.width, height: bounds.height });
       setPointerPosition((current) =>
         current ? { ...current, bounds } : null,
       );
@@ -160,7 +172,18 @@ export function DividendPayoutChart({
     viewport,
     axisWidth,
     getHover,
+    onTap: (next) =>
+      setSelectedDate((current) => (!next || current === next.payout.payoutDate ? null : next.payout.payoutDate)),
   });
+
+  // A selection outside the visible range (after panning or changing the bounds) is not shown.
+  const selectedPayout = selectedDate
+    ? visiblePayouts.find((payout) => payout.payoutDate === selectedDate) ?? null
+    : null;
+  const selectedAnchor =
+    selectedPayout && chartSize
+      ? hoverAnchor(chartSize, xForDate(selectedPayout.payoutDate), yForAmount(selectedPayout.payoutAmount))
+      : null;
 
   const hoveredDate = hovered
     ? new Date(`${hovered.payout.payoutDate.slice(0, 10)}T00:00:00Z`)
@@ -174,7 +197,7 @@ export function DividendPayoutChart({
         onClick={() => setIsExpanded((expanded) => !expanded)}
         className="mb-3 flex w-full items-center justify-between gap-4 text-left text-sm font-semibold uppercase tracking-wider text-sky-300 transition-colors hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
       >
-        Dividend payouts
+        {title}
         <ChevronDown
           size={18}
           className={`shrink-0 text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""}`}
@@ -222,12 +245,12 @@ export function DividendPayoutChart({
                 viewBox="0 0 100 100"
                 preserveAspectRatio="none"
                 role="img"
-                aria-label={`${security.name} dividend payouts chart`}
+                aria-label={`${security.name} ${title.toLowerCase()} chart`}
                 className="pointer-events-none h-full w-full overflow-visible"
               >
                 <ChartGridLines yTicks={yTicks} />
                 {visiblePayouts.map((payout) => {
-                  const isHovered = hovered?.payout.id === payout.id;
+                  const isHovered = hovered?.payout.id === payout.id || selectedPayout?.id === payout.id;
                   const position = xForDate(payout.payoutDate);
                   const width = Math.min(
                     1.25,
@@ -266,6 +289,7 @@ export function DividendPayoutChart({
                   anchor={hovered}
                   date={hoveredDate}
                   valueLabel={numberFormatter.format(hovered.payout.payoutAmount)}
+                  showValueHoverCard={hovered.payout.id !== selectedPayout?.id}
                   showTimeHoverCard={showTimeHoverCard}
                   chartWidth={chartWidth}
                   cardDistance={cardDistance}
@@ -276,6 +300,25 @@ export function DividendPayoutChart({
                 yearTicks={yearTicks}
                 tickLabels={tickLabels}
               />
+              {selectedPayout && selectedAnchor && (
+                <>
+                  <ChartPointMarker key={`marker-${selectedPayout.payoutDate}`} anchor={selectedAnchor} selected />
+                  <ChartSelectedPayoutCard
+                    key={`card-${selectedPayout.payoutDate}`}
+                    anchor={selectedAnchor}
+                    chartWidth={chartSize?.width ?? chartWidth}
+                    cardDistance={cardDistance}
+                    payout={selectedPayout}
+                    security={security}
+                    action={onReportPayout && (
+                      <ChartReportButton
+                        label={`Report incorrect dividend payout of ${selectedPayout.payoutDate.slice(0, 10)}`}
+                        onClick={() => onReportPayout(selectedPayout)}
+                      />
+                    )}
+                  />
+                </>
+              )}
             </>
           ) : (
             <div className="grid h-full place-items-center text-sm text-slate-400">

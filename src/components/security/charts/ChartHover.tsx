@@ -1,7 +1,7 @@
 import { formatDate, monthFormatter, numberFormatter } from "@/lib/formatting";
 import type { ChartPricePoint } from "@/lib/totalReturn";
-import type { PubliclyTradedSecurityBase } from "@/models/Security";
-import type { CSSProperties } from "react";
+import type { DividendPayout, PubliclyTradedSecurityBase } from "@/models/Security";
+import type { CSSProperties, ReactNode } from "react";
 
 export interface HoverAnchor {
   x: number;
@@ -16,20 +16,28 @@ const HOVER_CARD_MIN_LEFT_PX = 54;
 const HOVER_CARD_RIGHT_INSET_PX = 48;
 const CARD_SURFACE = "rounded-md border border-sky-200/20 bg-[#08243d]/80 text-white shadow-lg";
 
-export function ChartSelectedPriceCard({
+/**
+ * The card of a selected chart point: the date, the main value and optional details below. It expands from where the
+ * hover card was. An action (e.g. reporting the data point) sits next to the date and stays clickable.
+ */
+function ChartSelectedCard({
   anchor,
   chartWidth,
   cardDistance,
-  point,
-  security,
-  asTotalReturn,
+  date,
+  valueLabel,
+  formattedValue,
+  action,
+  children,
 }: {
   anchor: HoverAnchor;
   chartWidth: number;
   cardDistance: number;
-  point: ChartPricePoint;
-  security: PubliclyTradedSecurityBase;
-  asTotalReturn: boolean;
+  date: string;
+  valueLabel: ReactNode;
+  formattedValue: string;
+  action?: ReactNode;
+  children?: ReactNode;
 }) {
   const halfWidth = Math.min(80, Math.max(0, chartWidth - 16) / 2);
   const left = Math.min(chartWidth - halfWidth, Math.max(halfWidth, anchor.x));
@@ -38,7 +46,6 @@ export function ChartSelectedPriceCard({
     chartWidth - HOVER_CARD_RIGHT_INSET_PX,
     Math.max(HOVER_CARD_MIN_LEFT_PX, anchor.x),
   );
-  const formattedValue = numberFormatter.format(point.average);
   const animationOrigin = {
     "--chart-card-start-x": `${hoverLeft - left}px`,
     "--chart-card-value-width": `${formattedValue.length}ch`,
@@ -55,42 +62,108 @@ export function ChartSelectedPriceCard({
       >
         <div className="grid motion-safe:animate-[chart-card-details_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
           <div className="min-h-0 overflow-hidden">
-            <p className="pb-1 text-[11px] font-medium tracking-wide text-sky-200/75">{formatDate(point.date)}</p>
-          </div>
-        </div>
-        <p className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 text-sm font-semibold tabular-nums motion-safe:animate-[chart-card-price_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
-          <span className="overflow-hidden whitespace-nowrap text-xs font-medium text-sky-200/80 motion-safe:animate-[chart-card-currency_440ms_cubic-bezier(0.22,1,0.36,1)_both]">{asTotalReturn ? "Return" : security.currency?.symbol}</span>{" "}
-          <span className="break-words text-right text-slate-50">{formattedValue}</span>
-        </p>
-        <div className="grid motion-safe:animate-[chart-card-details_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
-          <div className="min-h-0 overflow-hidden">
-            <div className="mt-2 space-y-1 border-t border-sky-200/15 pt-2 text-xs tabular-nums text-slate-400">
-              {asTotalReturn ? (
-                <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-                  <span>Price</span>{" "}
-                  <span className="break-words text-right text-slate-200">
-                    {point.underlyingPrice !== undefined && Number.isFinite(point.underlyingPrice)
-                      ? [security.currency?.symbol, numberFormatter.format(point.underlyingPrice)].filter(Boolean).join(" ")
-                      : "N/A"}
-                  </span>
-                </p>
-              ) : (
-                <>
-                  <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-                    <span>High</span>{" "}
-                    <span className="break-words text-right text-slate-200">{numberFormatter.format(point.high)}</span>
-                  </p>
-                  <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-                    <span>Low</span>{" "}
-                    <span className="break-words text-right text-slate-200">{numberFormatter.format(point.low)}</span>
-                  </p>
-                </>
-              )}
+            <div className="flex items-start justify-between gap-2 pb-1">
+              <p className="text-[11px] font-medium tracking-wide text-sky-200/75">{formatDate(date)}</p>
+              {action}
             </div>
           </div>
         </div>
+        <p className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 text-sm font-semibold tabular-nums motion-safe:animate-[chart-card-price_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
+          <span className="overflow-hidden whitespace-nowrap text-xs font-medium text-sky-200/80 motion-safe:animate-[chart-card-currency_440ms_cubic-bezier(0.22,1,0.36,1)_both]">{valueLabel}</span>{" "}
+          <span className="break-words text-right text-slate-50">{formattedValue}</span>
+        </p>
+        {children && (
+          <div className="grid motion-safe:animate-[chart-card-details_440ms_cubic-bezier(0.22,1,0.36,1)_both]">
+            <div className="min-h-0 overflow-hidden">
+              <div className="mt-2 space-y-1 border-t border-sky-200/15 pt-2 text-xs tabular-nums text-slate-400">
+                {children}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+export function ChartSelectedPriceCard({
+  anchor,
+  chartWidth,
+  cardDistance,
+  point,
+  security,
+  asTotalReturn,
+  action,
+}: {
+  anchor: HoverAnchor;
+  chartWidth: number;
+  cardDistance: number;
+  point: ChartPricePoint;
+  security: PubliclyTradedSecurityBase;
+  asTotalReturn: boolean;
+  action?: ReactNode;
+}) {
+  return (
+    <ChartSelectedCard
+      anchor={anchor}
+      chartWidth={chartWidth}
+      cardDistance={cardDistance}
+      date={point.date}
+      valueLabel={asTotalReturn ? "Return" : security.currency?.symbol}
+      formattedValue={numberFormatter.format(point.average)}
+      action={action}
+    >
+      {asTotalReturn ? (
+        <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+          <span>Price</span>{" "}
+          <span className="break-words text-right text-slate-200">
+            {point.underlyingPrice !== undefined && Number.isFinite(point.underlyingPrice)
+              ? [security.currency?.symbol, numberFormatter.format(point.underlyingPrice)].filter(Boolean).join(" ")
+              : "N/A"}
+          </span>
+        </p>
+      ) : (
+        <>
+          <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+            <span>High</span>{" "}
+            <span className="break-words text-right text-slate-200">{numberFormatter.format(point.high)}</span>
+          </p>
+          <p className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+            <span>Low</span>{" "}
+            <span className="break-words text-right text-slate-200">{numberFormatter.format(point.low)}</span>
+          </p>
+        </>
+      )}
+    </ChartSelectedCard>
+  );
+}
+
+/** The selected dividend payout, styled like the selected price card. */
+export function ChartSelectedPayoutCard({
+  anchor,
+  chartWidth,
+  cardDistance,
+  payout,
+  security,
+  action,
+}: {
+  anchor: HoverAnchor;
+  chartWidth: number;
+  cardDistance: number;
+  payout: DividendPayout;
+  security: PubliclyTradedSecurityBase;
+  action?: ReactNode;
+}) {
+  return (
+    <ChartSelectedCard
+      anchor={anchor}
+      chartWidth={chartWidth}
+      cardDistance={cardDistance}
+      date={payout.payoutDate}
+      valueLabel={security.currency?.symbol}
+      formattedValue={numberFormatter.format(payout.payoutAmount)}
+      action={action}
+    />
   );
 }
 
