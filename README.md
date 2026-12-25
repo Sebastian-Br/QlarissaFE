@@ -40,3 +40,5 @@ npm start
 - `/security/[id]` — security details, charts, live prices, and watchlists
 
 Live prices can append a newer chart point, but do not modify existing price or total-return points.
+
+The growth distribution below the security chart uses the selected price or total-return series. Each observed start is paired with the first observation on or after its calendar window anniversary, and CAGR uses the actual elapsed days. Five-percentage-point buckets are lower-inclusive and upper-exclusive. Growth-axis ticks align to bucket boundaries, and the likelihood axis scales with the data so bar heights can be compared with the density curve. The chart's window, Gaussian KDE bandwidth (in percentage points), bucket visibility, and optional zoom synchronization are saved per device profile. Without zoom synchronization, it uses the loaded date range; graph date bounds can limit the data loaded from the server.

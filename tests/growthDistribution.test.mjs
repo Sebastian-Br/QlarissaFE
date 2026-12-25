@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
+
+async function compile(path, replacements = {}) {
+  const source = await readFile(new URL(path, import.meta.url), "utf8");
+  let output = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.ES2022, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  for (const [from, to] of Object.entries(replacements)) output = output.replace(`"${from}"`, `"${to}"`);
+  return `data:text/javascript;base64,${Buffer.from(output).toString("base64")}`;
+}
+
+const cagr = await compile("../src/lib/chart/cagr.ts");
+const distributionModule = await compile("../src/lib/chart/growthDistribution.ts", { "./cagr": cagr });
+const { calculateSlidingGrowth, createGrowthDistribution } = await import(distributionModule);
+const point = (date, average) => ({ date, average });
+const close = (actual, expected, tolerance = 1e-10) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
+
+test("overlapping calendar windows use the first available endpoint and actual elapsed days", () => {
+  const points = [
+    point("2020-01-03", 100), point("2020-01-06", 120),
+    point("2022-01-04", 121), point("2022-01-07", 150),
+  ];
+  const result = calculateSlidingGrowth(points, 24);
+  assert.equal(result.length, 2);
+  close(result[0], Math.expm1(Math.log(121 / 100) * 365.25 / 732) * 100);
+  close(result[1], Math.expm1(Math.log(150 / 120) * 365.25 / 732) * 100);
+  assert.deepEqual(calculateSlidingGrowth(points.slice(0, 2), 24), []);
+});
+
+test("month ends clamp to the last calendar day and invalid prices do not create outcomes", () => {
+  const result = calculateSlidingGrowth([
+    point("2020-02-29", 100), point("2021-02-28", 110),
+    point("2022-02-28", 0), point("2023-02-28", -1),
+  ], 12);
+  assert.equal(result.length, 2);
+  close(result[0], Math.expm1(Math.log(1.1) * 365.25 / 365) * 100);
+  assert.equal(result[1], -100);
+  assert.throws(() => calculateSlidingGrowth([], 0), RangeError);
+});
+
+test("five-point buckets are lower-inclusive, upper-exclusive and normalized", () => {
+  const result = createGrowthDistribution([-10, -5, -0.01, 0, 4.999, 5, 10], 5);
+  assert.deepEqual(result.buckets.map(({ lower, upper, count }) => [lower, upper, count]), [
+    [-10, -5, 1], [-5, 0, 2], [0, 5, 2], [5, 10, 1], [10, 15, 1],
+  ]);
+  close(result.buckets.reduce((sum, bucket) => sum + bucket.likelihood, 0), 1);
+  assert.equal(result.buckets.reduce((sum, bucket) => sum + bucket.count, 0), 7);
+});
+
+test("Gaussian KDE uses bandwidth in percentage points, including narrow peaks", () => {
+  const result = createGrowthDistribution([0, 0, 1000], 0.1);
+  const atZero = result.density.find((point) => point.x === 0);
+  close(atZero.y, 2 / (3 * 0.1 * Math.sqrt(2 * Math.PI)));
+  assert.equal(createGrowthDistribution([], 5), null);
+  assert.throws(() => createGrowthDistribution([1], 0), RangeError);
+});
+
+test("the diagram aligns the growth ticks to bucket boundaries and scales the likelihood axis", async () => {
+  const require = createRequire(import.meta.url);
+  const mockSettings = `data:text/javascript;base64,${Buffer.from(`
+    export const useDeviceProfile = () => "desktop";
+    export const useDisplaySetting = (_profile, key) => [globalThis.__growthSettings[key], () => {}];
+  `).toString("base64")}`;
+  const component = await compile("../src/components/security/charts/GrowthDistributionChart.tsx", {
+    react: pathToFileURL(require.resolve("react")).href,
+    "react/jsx-runtime": pathToFileURL(require.resolve("react/jsx-runtime")).href,
+    "lucide-react": pathToFileURL(require.resolve("lucide-react")).href,
+    "@/hooks/useDisplaySetting": mockSettings,
+    "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
+    "@/lib/chart/growthDistribution": distributionModule,
+  });
+  const { GrowthDistributionChart } = await import(component);
+  const history = [point("2020-01-01", 100), point("2022-01-01", 120), point("2024-01-01", 150)];
+  globalThis.__growthSettings = {
+    "chart.growthDistribution.windowMonths": 24,
+    "chart.growthDistribution.bandwidthTenths": 50,
+    "chart.growthDistribution.showBuckets": true,
+    "chart.growthDistribution.syncZoom": false,
+  };
+  const render = () => renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
+    history, visibleHistory: history.slice(1), asTotalReturn: true,
+  }));
+  try {
+    const full = render();
+    assert.match(full, /24-month annualized total returns.*2.*windows/);
+    assert.match(full, />Annualized growth · 5 pp per bucket</);
+    for (const boundary of [0, 5, 10, 15, 20]) {
+      assert.match(full, new RegExp(`translate-x-1/2[^>]+>${boundary}%<`));
+    }
+    assert.match(full, /style="top:0%">55%/);
+    const bar = full.match(/<rect[^>]* height="([^"]+)" fill="#38bdf8"/);
+    assert.ok(bar);
+    close(Number(bar[1]) / 230, 0.5 / 0.55);
+    globalThis.__growthSettings["chart.growthDistribution.syncZoom"] = true;
+    globalThis.__growthSettings["chart.growthDistribution.showBuckets"] = false;
+    const visible = render();
+    assert.match(visible, /24-month annualized total returns.*1.*window/);
+    assert.doesNotMatch(visible, /fill="#38bdf8"/);
+    assert.equal(visible.includes("Bucket likelihood on the right."), false);
+    assert.match(visible, /KDE density/);
+  } finally {
+    delete globalThis.__growthSettings;
+  }
+});

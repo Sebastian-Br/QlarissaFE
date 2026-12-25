@@ -67,6 +67,30 @@ export const DISPLAY_SETTING_REGISTRY = {
     maximum: 30,
     profiles: allProfiles,
   },
+  "chart.growthDistribution.windowMonths": {
+    type: "integer",
+    defaultValue: 24,
+    minimum: 1,
+    maximum: 600,
+    profiles: allProfiles,
+  },
+  "chart.growthDistribution.bandwidthTenths": {
+    type: "integer",
+    defaultValue: 50,
+    minimum: 1,
+    maximum: 1000,
+    profiles: allProfiles,
+  },
+  "chart.growthDistribution.showBuckets": {
+    type: "boolean",
+    defaultValue: true,
+    profiles: allProfiles,
+  },
+  "chart.growthDistribution.syncZoom": {
+    type: "boolean",
+    defaultValue: false,
+    profiles: allProfiles,
+  },
   "chart.dividendPayouts.logScale": {
     type: "boolean",
     defaultValue: true,

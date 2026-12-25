@@ -62,6 +62,7 @@ import { formatTickValue, roundTickValue } from "@/lib/axisTicks";
 import { TotalReturnSettings } from "./TotalReturnSettings";
 import { ChartComparison } from "./ChartComparison";
 import { ChartReportButton } from "./ChartReportButton";
+import { GrowthDistributionChart } from "./GrowthDistributionChart";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import type { useGraphSettings } from "@/hooks/useGraphSettings";
 import { GraphDataSource } from "@/models/GraphSettings";
@@ -575,6 +576,7 @@ export function PriceHistoryChart({
   );
 
   return (
+    <>
     <section className="relative">
       <ChartSurface
         chartRef={chartRef}
@@ -732,5 +734,11 @@ export function PriceHistoryChart({
         </ChartSettingsPanel>
       )}
     </section>
+    <GrowthDistributionChart
+      history={filteredHistory}
+      visibleHistory={visibleHistory}
+      asTotalReturn={asTotalReturn}
+    />
+    </>
   );
 }

@@ -49,6 +49,23 @@ test("market state history days default to two and require a positive safe integ
   assert.equal(registry.decodeDisplaySetting(key, "9007199254740992"), null);
 });
 
+test("growth distribution settings have persistent, validated defaults", () => {
+  const settings = [
+    ["chart.growthDistribution.windowMonths", 24, 0, 601],
+    ["chart.growthDistribution.bandwidthTenths", 50, 0, 1001],
+  ];
+  for (const [key, defaultValue, below, above] of settings) {
+    assert.equal(registry.defaultDisplaySetting(key), defaultValue);
+    assert.equal(registry.isDisplaySettingAllowedForProfile(key, "desktop"), true);
+    assert.equal(registry.isDisplaySettingAllowedForProfile(key, "mobile"), true);
+    assert.equal(registry.isValidDisplaySettingValue(key, below), false);
+    assert.equal(registry.isValidDisplaySettingValue(key, above), false);
+    assert.equal(registry.isValidDisplaySettingValue(key, 1.5), false);
+  }
+  assert.equal(registry.defaultDisplaySetting("chart.growthDistribution.showBuckets"), true);
+  assert.equal(registry.defaultDisplaySetting("chart.growthDistribution.syncZoom"), false);
+});
+
 test("json settings accept bounded object documents only", () => {
   const layout = '{"version":1,"watchlists":{"1":[0,0]}}';
   assert.equal(registry.decodeDisplaySetting("dashboard.layout", layout), layout);
