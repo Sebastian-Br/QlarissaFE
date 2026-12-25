@@ -48,11 +48,13 @@ export function createGrowthDistribution(values: number[], bandwidth: number) {
   if (values.length === 0) return null;
 
   const counts = new Map<number, number>();
+  let mean = 0;
   let min = Infinity;
   let max = -Infinity;
   for (const value of values) {
     const index = Math.floor(value / BUCKET_WIDTH);
     counts.set(index, (counts.get(index) ?? 0) + 1);
+    mean += value / values.length;
     min = Math.min(min, value);
     max = Math.max(max, value);
   }
@@ -87,5 +89,5 @@ export function createGrowthDistribution(values: number[], bandwidth: number) {
     }
     return { x, y: sum / (values.length * bandwidth * NORMAL_FACTOR) };
   });
-  return { buckets, density, domainMin, domainMax };
+  return { buckets, density, domainMin, domainMax, mean };
 }

@@ -3,6 +3,7 @@ import { Settings2 } from "lucide-react";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import { formatTickValue } from "@/lib/axisTicks";
 import { BUCKET_WIDTH, calculateSlidingGrowth, createGrowthDistribution } from "@/lib/chart/growthDistribution";
+import type { GrowthBucket } from "@/lib/chart/growthDistribution";
 import type { ChartPricePoint } from "@/lib/totalReturn";
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -78,7 +79,8 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
   const [syncZoom, setSyncZoom] = useDisplaySetting(profile, "chart.growthDistribution.syncZoom");
   const [showSettings, setShowSettings] = useState(false);
   const plotRef = useRef<SVGSVGElement>(null);
-  const [plotWidth, setPlotWidth] = useState(320);
+  const [{ width: plotWidth, height: plotHeight }, setPlotSize] = useState({ width: 320, height: 0 });
+  const [hoveredBucket, setHoveredBucket] = useState<GrowthBucket | null>(null);
   const gradientId = useId();
   const selectedHistory = syncZoom ? visibleHistory : history;
   const growth = useMemo(() => calculateSlidingGrowth(selectedHistory, months), [selectedHistory, months]);
@@ -90,7 +92,7 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
   useEffect(() => {
     const svg = plotRef.current;
     if (!svg) return;
-    const observer = new ResizeObserver(([entry]) => setPlotWidth(entry.contentRect.width));
+    const observer = new ResizeObserver(([{ contentRect: { width, height } }]) => setPlotSize({ width, height }));
     observer.observe(svg);
     return () => observer.disconnect();
   }, [hasDistribution]);
@@ -132,6 +134,14 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
       return { value: bucketIndex * BUCKET_WIDTH, labeled: bucketIndex % labelStride === 0 };
     });
   }, [distribution, plotWidth]);
+
+  const hoveredBar = showBuckets && distribution && plot && hoveredBucket &&
+    distribution.buckets.includes(hoveredBucket) ? {
+      height: hoveredBucket.likelihood / plot.maxLikelihood,
+      width: (plot.x(hoveredBucket.upper) - plot.x(hoveredBucket.lower)) / 1000,
+      center: plot.x((hoveredBucket.lower + hoveredBucket.upper) / 2) / 10,
+      label: percent(hoveredBucket.likelihood * 100),
+    } : null;
 
   return (
     <section className="mt-6 w-full max-w-5xl rounded-2xl border border-sky-200/10 bg-gradient-to-br from-slate-900/80 to-[#061d32] p-4 shadow-xl shadow-slate-950/20 sm:p-6">
@@ -175,6 +185,7 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
             <span className="flex items-center gap-2"><span className="h-0.5 w-5 rounded bg-emerald-300" /> KDE density</span>
             {showBuckets && <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm border border-sky-300/50 bg-sky-400/25" /> 5% buckets</span>}
+            <span className="flex items-center gap-2 text-amber-200"><span className="w-5 border-t-2 border-dashed border-amber-300" /> Mean: {percent(distribution.mean)}</span>
             <span>Bandwidth: {number.format(bandwidthTenths / 10)} pp</span>
           </div>
           <div className="mt-5 grid grid-cols-[3.5rem_minmax(0,1fr)_3.5rem] gap-x-1 sm:gap-x-2">
@@ -184,30 +195,44 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
             <div className="relative h-56 text-right text-[10px] tabular-nums text-slate-400 sm:h-64 sm:text-xs">
               {axisFractions.map((fraction) => <span key={fraction} className="absolute right-0 -translate-y-1/2" style={{ top: `${(1 - fraction) * 100}%` }}>{formatTickValue(plot.maxDensity * fraction)}</span>)}
             </div>
-            <svg ref={plotRef} viewBox="0 0 1000 230" preserveAspectRatio="none" role="img" aria-label={`${months}-month annualized growth distribution, ${growth.length} windows. Density on the left.${showBuckets ? " Bucket likelihood on the right." : ""}`} className="h-56 w-full overflow-visible sm:h-64">
-              <defs>
-                <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#6ee7b7" stopOpacity="0.25" />
-                  <stop offset="100%" stopColor="#6ee7b7" stopOpacity="0.01" />
-                </linearGradient>
-              </defs>
-              {axisFractions.map((fraction) => (
-                <line key={fraction} x1="0" x2="1000" y1={fraction * 230} y2={fraction * 230} stroke="#7dd3fc" strokeOpacity="0.15" vectorEffect="non-scaling-stroke" />
-              ))}
-              {showBuckets && distribution.buckets.map((bucket) => {
-                const height = 230 * bucket.likelihood / plot.maxLikelihood;
-                return (
-                  <rect key={bucket.lower} x={plot.x(bucket.lower)} y={230 - height} width={Math.max(0, plot.x(bucket.upper) - plot.x(bucket.lower))} height={height} fill="#38bdf8" fillOpacity="0.2" stroke="#7dd3fc" strokeOpacity="0.5" vectorEffect="non-scaling-stroke">
-                    <title>{`${percent(bucket.lower)} to <${percent(bucket.upper)}: ${percent(bucket.likelihood * 100)} (${bucket.count} ${bucket.count === 1 ? "window" : "windows"})`}</title>
-                  </rect>
-                );
-              })}
-              <path d={plot.area} fill={`url(#${gradientId})`} pointerEvents="none" />
-              <path d={plot.line} fill="none" stroke="#6ee7b7" strokeWidth="2.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
-              {growthTicks.map(({ value, labeled }) => (
-                <line key={value} x1={plot.x(value)} x2={plot.x(value)} y1={230} y2={labeled ? 236 : 233} stroke="#7dd3fc" strokeOpacity={labeled ? 0.65 : 0.35} vectorEffect="non-scaling-stroke" />
-              ))}
-            </svg>
+            <div className="relative">
+              <svg ref={plotRef} viewBox="0 0 1000 230" preserveAspectRatio="none" role="img" aria-label={`${months}-month annualized growth distribution, ${growth.length} windows. Density on the left.${showBuckets ? " Bucket likelihood on the right." : ""} Mean growth: ${percent(distribution.mean)}.`} className="block h-56 w-full overflow-visible sm:h-64">
+                <defs>
+                  <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#6ee7b7" stopOpacity="0.25" />
+                    <stop offset="100%" stopColor="#6ee7b7" stopOpacity="0.01" />
+                  </linearGradient>
+                </defs>
+                {axisFractions.map((fraction) => (
+                  <line key={fraction} x1="0" x2="1000" y1={fraction * 230} y2={fraction * 230} stroke="#7dd3fc" strokeOpacity="0.15" vectorEffect="non-scaling-stroke" />
+                ))}
+                {showBuckets && distribution.buckets.map((bucket) => {
+                  const height = 230 * bucket.likelihood / plot.maxLikelihood;
+                  return (
+                    <rect key={bucket.lower} x={plot.x(bucket.lower)} y={230 - height} width={Math.max(0, plot.x(bucket.upper) - plot.x(bucket.lower))} height={height} fill="#38bdf8" fillOpacity="0.2" stroke="#7dd3fc" strokeOpacity="0.5" vectorEffect="non-scaling-stroke"
+                      className="transition-[fill-opacity] hover:[fill-opacity:0.35]"
+                      onMouseEnter={() => setHoveredBucket(bucket)}
+                      onMouseLeave={() => setHoveredBucket(null)}
+                    />
+                  );
+                })}
+                <path d={plot.area} fill={`url(#${gradientId})`} pointerEvents="none" />
+                <path d={plot.line} fill="none" stroke="#6ee7b7" strokeWidth="2.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                <line x1={plot.x(distribution.mean)} x2={plot.x(distribution.mean)} y1={0} y2={230} stroke="currentColor" strokeWidth="1.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" pointerEvents="none" className="text-amber-300" />
+                {growthTicks.map(({ value, labeled }) => (
+                  <line key={value} x1={plot.x(value)} x2={plot.x(value)} y1={230} y2={labeled ? 236 : 233} stroke="#7dd3fc" strokeOpacity={labeled ? 0.65 : 0.35} vectorEffect="non-scaling-stroke" />
+                ))}
+              </svg>
+              {hoveredBar && hoveredBar.height * plotHeight >= 24 && hoveredBar.width * plotWidth >= 48 && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -translate-x-1/2 translate-y-1/2 whitespace-nowrap text-xs font-semibold tabular-nums text-sky-50"
+                  style={{ left: `${hoveredBar.center}%`, bottom: `${hoveredBar.height * 50}%` }}
+                >
+                  {hoveredBar.label}
+                </span>
+              )}
+            </div>
             <div className="relative h-56 text-[10px] tabular-nums text-slate-400 sm:h-64 sm:text-xs">
               {showBuckets && axisFractions.map((fraction) => <span key={fraction} className="absolute left-0 -translate-y-1/2" style={{ top: `${(1 - fraction) * 100}%` }}>{percent(plot.maxLikelihood * fraction * 100)}</span>)}
             </div>

@@ -62,6 +62,13 @@ test("Gaussian KDE uses bandwidth in percentage points, including narrow peaks",
   assert.throws(() => createGrowthDistribution([1], 0), RangeError);
 });
 
+test("mean uses the individual growth observations, not bucket midpoints", () => {
+  const values = [-7, -7, 5, 13];
+  for (const bandwidth of [0.1, 20]) {
+    close(createGrowthDistribution(values, bandwidth).mean, 1);
+  }
+});
+
 test("the diagram aligns the growth ticks to bucket boundaries and scales the likelihood axis", async () => {
   const require = createRequire(import.meta.url);
   const mockSettings = `data:text/javascript;base64,${Buffer.from(`
@@ -98,6 +105,11 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     const bar = full.match(/<rect[^>]* height="([^"]+)" fill="#38bdf8"/);
     assert.ok(bar);
     close(Number(bar[1]) / 230, 0.5 / 0.55);
+    assert.doesNotMatch(full, /<title>/);
+    const distribution = createGrowthDistribution(calculateSlidingGrowth(history, 24), 5);
+    const marker = full.match(/<line x1="([^"]+)" x2="\1" y1="0" y2="230"[^>]+stroke-dasharray=/);
+    assert.ok(marker);
+    close(Number(marker[1]) / 1000, (distribution.mean - distribution.domainMin) / (distribution.domainMax - distribution.domainMin));
     globalThis.__growthSettings["chart.growthDistribution.syncZoom"] = true;
     globalThis.__growthSettings["chart.growthDistribution.showBuckets"] = false;
     const visible = render();
@@ -105,6 +117,8 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     assert.doesNotMatch(visible, /fill="#38bdf8"/);
     assert.equal(visible.includes("Bucket likelihood on the right."), false);
     assert.match(visible, /KDE density/);
+    assert.match(visible, /Mean growth: /);
+    assert.match(visible, /stroke-dasharray=/);
   } finally {
     delete globalThis.__growthSettings;
   }
