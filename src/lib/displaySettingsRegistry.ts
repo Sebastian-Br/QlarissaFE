@@ -76,7 +76,7 @@ export const DISPLAY_SETTING_REGISTRY = {
   },
   "chart.growthDistribution.bandwidthTenths": {
     type: "integer",
-    defaultValue: 50,
+    defaultValue: 30,
     minimum: 1,
     maximum: 1000,
     profiles: allProfiles,

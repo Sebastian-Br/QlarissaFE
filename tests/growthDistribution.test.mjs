@@ -98,15 +98,16 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     const full = render();
     assert.match(full, /24-month annualized total returns.*2.*windows/);
     assert.match(full, />Annualized growth · 5 pp per bucket</);
-    for (const boundary of [0, 5, 10, 15, 20]) {
-      assert.match(full, new RegExp(`translate-x-1/2[^>]+>${boundary}%<`));
-    }
+    const distribution = createGrowthDistribution(calculateSlidingGrowth(history, 24), 5);
+    const boundaries = [...full.matchAll(/translate-x-1\/2 whitespace-nowrap"[^>]+>(-?\d+)%</g)].map((match) => Number(match[1]));
+    const expected = [];
+    for (let boundary = Math.ceil(distribution.domainMin / 5) * 5; boundary <= distribution.domainMax; boundary += 5) expected.push(boundary);
+    assert.deepEqual(boundaries, expected);
     assert.match(full, /style="top:0%">55%/);
     const bar = full.match(/<rect[^>]* height="([^"]+)" fill="#38bdf8"/);
     assert.ok(bar);
     close(Number(bar[1]) / 230, 0.5 / 0.55);
     assert.doesNotMatch(full, /<title>/);
-    const distribution = createGrowthDistribution(calculateSlidingGrowth(history, 24), 5);
     const marker = full.match(/<line x1="([^"]+)" x2="\1" y1="0" y2="230"[^>]+stroke-dasharray=/);
     assert.ok(marker);
     close(Number(marker[1]) / 1000, (distribution.mean - distribution.domainMin) / (distribution.domainMax - distribution.domainMin));
@@ -119,6 +120,13 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     assert.match(visible, /KDE density/);
     assert.match(visible, /Mean growth: /);
     assert.match(visible, /stroke-dasharray=/);
+    const wideHistory = [point("2020-01-01", 100), point("2020-01-02", 1), point("2022-01-01", 50), point("2022-01-02", 100000)];
+    const wide = renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
+      history: wideHistory, visibleHistory: wideHistory, asTotalReturn: false,
+    }));
+    const wideLabels = [...wide.matchAll(/translate-x-1\/2 whitespace-nowrap"[^>]+>(-?[\d,.]+)%</g)].map((match) => Number(match[1].replaceAll(/[,.](?=\d{3})/g, "")));
+    assert.ok(wideLabels.length > 1000);
+    assert.ok(wideLabels.every((value, index) => index === 0 || value - wideLabels[index - 1] === 5));
   } finally {
     delete globalThis.__growthSettings;
   }
