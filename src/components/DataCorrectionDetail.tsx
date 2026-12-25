@@ -157,11 +157,11 @@ function LoadedDetail({ detail, state }: { detail: CorrectionRequestDetail; stat
             <span className="flex flex-wrap gap-3 sm:ml-auto">
               <button type="button" onClick={() => setOpenDialog("approve")} disabled={isActionRunning} className={approveActionClass}>
                 <CheckCircle2 size={15} aria-hidden="true" />
-                Approve…
+                Approve
               </button>
               <button type="button" onClick={() => setOpenDialog("reject")} disabled={isActionRunning} className={rejectActionClass}>
                 <Ban size={15} aria-hidden="true" />
-                Reject…
+                Reject
               </button>
             </span>
           )}
