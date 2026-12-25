@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { BarChart3, ChevronDown } from "lucide-react";
 import { useChartPointer } from "@/hooks/useChartPointer";
 import { useChartViewport } from "@/hooks/useChartViewport";
 import {
@@ -73,7 +73,7 @@ export function DividendPayoutChart({
   const [logScale, setLogScale] = useDisplaySetting(profile, "chart.dividendPayouts.logScale");
   const [cardDistance, setCardDistance] = useDisplaySetting(profile, "chart.dividendPayouts.cardDistance");
   const graphSettings = useGraphSettings(GraphDataSource.DividendPayouts);
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(true);
   const startDate = graphSettings.settings.bounds?.startDate ?? "";
   const endDate = graphSettings.settings.bounds?.endDate ?? "";
   const [showSettings, setShowSettings] = useState(false);
@@ -195,13 +195,24 @@ export function DividendPayoutChart({
         type="button"
         aria-expanded={isExpanded}
         onClick={() => setIsExpanded((expanded) => !expanded)}
-        className="mb-3 flex w-full items-center justify-between gap-4 text-left text-sm font-semibold uppercase tracking-wider text-sky-300 transition-colors hover:text-sky-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        className={`group flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border border-sky-200/10 bg-[#061d32] px-4 py-3 text-left transition-[background-color,border-color,box-shadow] duration-200 hover:border-sky-300/30 hover:bg-slate-800/80 hover:shadow-[0_0_14px_rgba(56,189,248,0.12)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 active:bg-slate-800 motion-reduce:transition-none ${isExpanded ? "mb-3" : ""}`}
       >
-        {title}
-        <ChevronDown
-          size={18}
-          className={`shrink-0 text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-        />
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-emerald-400/10 text-emerald-300">
+            <BarChart3 size={18} aria-hidden="true" />
+          </span>
+          <span className="text-sm font-semibold uppercase tracking-wider text-sky-300 group-hover:text-sky-200">
+            {title}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2 text-xs font-medium text-slate-400 group-hover:text-slate-200">
+          <span>{isExpanded ? "Hide chart" : "Show chart"}</span>
+          <ChevronDown
+            size={18}
+            aria-hidden="true"
+            className={`transition-transform duration-200 motion-reduce:transition-none ${isExpanded ? "rotate-180" : ""}`}
+          />
+        </span>
       </button>
       {isExpanded && (
         <ChartSurface chartRef={chartRef} handlers={pointerHandlers}>
