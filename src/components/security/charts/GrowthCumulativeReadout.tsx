@@ -45,7 +45,7 @@ export function GrowthCumulativeReadout({
       {labels.map(({ text, left, bottom, align }) => (
         <span
           key={text[0]}
-          className={`absolute flex items-center whitespace-nowrap text-xs font-semibold text-emerald-200 ${textHalo} ${align}`}
+          className={`absolute flex items-center whitespace-nowrap text-xs font-semibold text-lime-200 ${textHalo} ${align}`}
           style={{ left, bottom, width: LABEL_WIDTH, height: LABEL_HEIGHT }}
         >
           {text}
