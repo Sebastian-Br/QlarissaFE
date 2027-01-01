@@ -42,19 +42,26 @@ export function calculateSlidingGrowth(history: DailyPrice[], months: number): n
 }
 
 /** Values, bucket boundaries, and bandwidth are expressed in percentage points. */
-export function createGrowthDistribution(values: number[], bandwidth: number) {
+export function createGrowthDistribution(
+  values: number[],
+  bandwidth: number,
+  referenceValues: number[] = [],
+) {
   if (!Number.isFinite(bandwidth) || bandwidth <= 0) throw new RangeError("Bandwidth must be positive.");
   if (values.some((value) => !Number.isFinite(value))) throw new RangeError("Growth values must be finite.");
+  if (referenceValues.some((value) => !Number.isFinite(value))) throw new RangeError("Reference values must be finite.");
   if (values.length === 0) return null;
 
   const counts = new Map<number, number>();
-  let mean = 0;
   let min = Infinity;
   let max = -Infinity;
   for (const value of values) {
     const index = Math.floor(value / BUCKET_WIDTH);
     counts.set(index, (counts.get(index) ?? 0) + 1);
-    mean += value / values.length;
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  for (const value of referenceValues) {
     min = Math.min(min, value);
     max = Math.max(max, value);
   }
@@ -89,5 +96,5 @@ export function createGrowthDistribution(values: number[], bandwidth: number) {
     }
     return { x, y: sum / (values.length * bandwidth * NORMAL_FACTOR) };
   });
-  return { buckets, density, domainMin, domainMax, mean };
+  return { buckets, density, domainMin, domainMax };
 }

@@ -2,6 +2,7 @@ import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Settings2 } from "lucide-react";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import { formatTickValue } from "@/lib/axisTicks";
+import { calculateVisibleCagr } from "@/lib/chart/cagr";
 import { BUCKET_WIDTH, calculateSlidingGrowth, createGrowthDistribution } from "@/lib/chart/growthDistribution";
 import type { GrowthBucket } from "@/lib/chart/growthDistribution";
 import type { ChartPricePoint } from "@/lib/totalReturn";
@@ -89,9 +90,15 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
   const gradientId = useId();
   const selectedHistory = syncZoom ? visibleHistory : history;
   const growth = useMemo(() => calculateSlidingGrowth(selectedHistory, months), [selectedHistory, months]);
+  const cagr = useMemo(() => calculateVisibleCagr(selectedHistory), [selectedHistory]);
+  const cagrPercent = cagr === null ? null : cagr * 100;
   const distribution = useMemo(
-    () => createGrowthDistribution(growth, bandwidthTenths / 10),
-    [growth, bandwidthTenths],
+    () => createGrowthDistribution(
+      growth,
+      bandwidthTenths / 10,
+      cagrPercent === null ? [] : [cagrPercent],
+    ),
+    [growth, bandwidthTenths, cagrPercent],
   );
   const hasDistribution = distribution !== null;
   useEffect(() => {
@@ -205,7 +212,7 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
           <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-400">
             <span className="flex items-center gap-2"><span className="h-0.5 w-5 rounded bg-emerald-300" /> KDE density</span>
             {showBuckets && <span className="flex items-center gap-2"><span className="h-3 w-3 rounded-sm border border-sky-300/50 bg-sky-400/25" /> 5% buckets</span>}
-            <span className="flex items-center gap-2 text-amber-200"><span className="w-5 border-t-2 border-dashed border-amber-300" /> Mean: {percent(distribution.mean)}</span>
+            <span className="flex items-center gap-2 text-amber-200"><span className="w-5 border-t-2 border-dashed border-amber-300" /> CAGR: {cagrPercent === null ? "N/A" : percent(cagrPercent)}</span>
             <span>Bandwidth: {number.format(bandwidthTenths / 10)} pp</span>
           </div>
           <div className="mt-5 grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-1 text-[10px] tabular-nums sm:gap-x-2 sm:text-xs">
@@ -216,7 +223,7 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
               {axisFractions.map((fraction) => <span key={fraction} className="absolute right-0 -translate-y-1/2 whitespace-nowrap" style={{ top: `${(1 - fraction) * 100}%` }}>{formatTickValue(plot.maxDensity * fraction)}</span>)}
             </div>
             <div className="relative">
-              <svg ref={plotRef} viewBox="0 0 1000 230" preserveAspectRatio="none" role="img" aria-label={`${months}-month annualized growth distribution, ${growth.length} windows. Density on the left.${showBuckets ? " Bucket likelihood on the right." : ""} Mean growth: ${percent(distribution.mean)}.`} className={`block w-full overflow-visible ${plotHeightClass}`}>
+              <svg ref={plotRef} viewBox="0 0 1000 230" preserveAspectRatio="none" role="img" aria-label={`${months}-month annualized growth distribution, ${growth.length} windows. Density on the left.${showBuckets ? " Bucket likelihood on the right." : ""} CAGR: ${cagrPercent === null ? "N/A" : percent(cagrPercent)}.`} className={`block w-full overflow-visible ${plotHeightClass}`}>
                 <defs>
                   <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
                     <stop offset="0%" stopColor="#6ee7b7" stopOpacity="0.25" />
@@ -238,7 +245,9 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
                 })}
                 <path d={plot.area} fill={`url(#${gradientId})`} pointerEvents="none" />
                 <path d={plot.line} fill="none" stroke="#6ee7b7" strokeWidth="2.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
-                <line x1={plot.x(distribution.mean)} x2={plot.x(distribution.mean)} y1={0} y2={230} stroke="currentColor" strokeWidth="1.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" pointerEvents="none" className="text-amber-300" />
+                {cagrPercent !== null && (
+                  <line x1={plot.x(cagrPercent)} x2={plot.x(cagrPercent)} y1={0} y2={230} stroke="currentColor" strokeWidth="1.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" pointerEvents="none" className="text-amber-300" />
+                )}
                 {growthTicks.map((value) => (
                   <line key={value} x1={plot.x(value)} x2={plot.x(value)} y1={230} y2={236} stroke="#7dd3fc" strokeOpacity={0.65} vectorEffect="non-scaling-stroke" />
                 ))}
