@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { History, ListPlus, Pencil, Pin, Radio, RefreshCw } from "lucide-react";
@@ -11,6 +11,7 @@ import { IconToggleButton } from "@/components/security/watchlist/IconToggleButt
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AddSecurityPicker } from "@/components/watchlists/AddSecurityPicker";
 import { DeleteWatchlistDialog } from "@/components/watchlists/DeleteWatchlistDialog";
+import { LiveColumnTraces } from "@/components/watchlists/LiveColumnTraces";
 import { WatchlistSecurityTable } from "@/components/watchlists/WatchlistSecurityTable";
 import { WatchlistSettingsPanel } from "@/components/watchlists/WatchlistSettingsPanel";
 import { tooltipClass, WatchlistKindBadge, WatchlistTabs } from "@/components/watchlists/WatchlistTabs";
@@ -37,7 +38,17 @@ function errorMessage(cause: unknown, fallback: string): string {
 }
 
 /** The icon-only live-price toggle; its meaning is only shown as a tooltip. */
-function LivePricesToggle({ enabled, connectionError, onChange }: { enabled: boolean; connectionError: boolean; onChange: (enabled: boolean) => void }) {
+function LivePricesToggle({
+  enabled,
+  connectionError,
+  onChange,
+  onHintChange,
+}: {
+  enabled: boolean;
+  connectionError: boolean;
+  onChange: (enabled: boolean) => void;
+  onHintChange: (hinting: boolean) => void;
+}) {
   const tooltip = enabled
     ? connectionError
       ? "Live prices are unavailable right now; reconnecting…"
@@ -46,7 +57,18 @@ function LivePricesToggle({ enabled, connectionError, onChange }: { enabled: boo
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="relative inline-flex">
+        <span
+          data-live-source
+          className="relative inline-flex"
+          onPointerEnter={(event) => {
+            if (event.pointerType !== "touch") onHintChange(true);
+          }}
+          onPointerLeave={() => onHintChange(false)}
+          onFocus={(event) => {
+            if (event.target.matches(":focus-visible")) onHintChange(true);
+          }}
+          onBlur={() => onHintChange(false)}
+        >
           <IconToggleButton label="Live prices" pressed={enabled} onClick={() => onChange(!enabled)} className="p-2">
             <Radio size={20} aria-hidden="true" className={enabled && !connectionError ? "motion-safe:animate-pulse" : ""} />
           </IconToggleButton>
@@ -60,7 +82,8 @@ function LivePricesToggle({ enabled, connectionError, onChange }: { enabled: boo
           )}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="bottom" showArrow={false} className={tooltipClass}>
+      {/* Above while off, so it does not cover the traces running down to the table. */}
+      <TooltipContent side={enabled ? "bottom" : "top"} showArrow={false} className={tooltipClass}>
         {tooltip}
       </TooltipContent>
     </Tooltip>
@@ -92,6 +115,8 @@ function WatchlistContent({
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pinning, setPinning] = useState(false);
+  const [liveHinted, setLiveHinted] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
   const rows = useMemo(
     () => sortWatchlistRows(watchlistRows(watchlist, livePrices), live ? sort : "name"),
     [watchlist, livePrices, live, sort],
@@ -129,7 +154,7 @@ function WatchlistContent({
   };
 
   return (
-    <section aria-labelledby="watchlist-title" className="rounded-b-2xl rounded-tr-2xl pt-6">
+    <section ref={sectionRef} aria-labelledby="watchlist-title" className="relative rounded-b-2xl rounded-tr-2xl pt-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-3">
@@ -143,7 +168,7 @@ function WatchlistContent({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <LivePricesToggle enabled={live} connectionError={connectionError} onChange={onLiveChange} />
+          <LivePricesToggle enabled={live} connectionError={connectionError} onChange={onLiveChange} onHintChange={setLiveHinted} />
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="inline-flex">
@@ -217,6 +242,8 @@ function WatchlistContent({
           </div>
         )}
       </div>
+
+      {!live && <LiveColumnTraces containerRef={sectionRef} active={liveHinted} />}
 
       {deleting && (
         <DeleteWatchlistDialog watchlist={watchlist} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
