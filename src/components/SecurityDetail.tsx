@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Info, RefreshCw } from "lucide-react";
+import { Info, RefreshCw } from "lucide-react";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { getSecurity, updateSecurity } from "@/api/securityApi";
 import { UPDATE_FEEDBACK_DURATION_MS, toUpdateFeedback, type UpdateFeedback } from "@/api/updateFeedback";
-import { DataIntegrityButton } from "@/components/dataCorrection/DataIntegrityButton";
+import { AppHeader } from "@/components/AppHeader";
 import { ReportDataDialog } from "@/components/dataCorrection/ReportDataDialog";
 import { DividendPayoutChart } from "@/components/security/charts/DividendPayoutChart";
 import { PriceHistoryChart } from "@/components/security/charts/PriceHistoryChart";
@@ -150,24 +149,7 @@ function SecurityDetailContent() {
   return (
     <main className="min-h-screen bg-[#02182c] text-slate-100">
       <div className="mx-auto w-full max-w-[1500px] px-5 py-6 sm:px-8 lg:px-12">
-        <header className="flex items-center justify-between border-b border-sky-100/10 pb-6">
-          <Link
-            href="/dashboard"
-            className="text-2xl font-bold tracking-tight text-white"
-          >
-            Qlarissa<span className="text-sky-400">.</span>
-          </Link>
-          <div className="flex items-center gap-3">
-            <DataIntegrityButton />
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 rounded-xl border border-sky-200/15 px-3 py-2 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-800 hover:text-white"
-            >
-              <ArrowLeft size={16} />
-              Dashboard
-            </Link>
-          </div>
-        </header>
+        <AppHeader />
         {graphSettings.invalidTotalReturnBase && (
           <div role="alert" className="mx-auto mt-10 max-w-xl rounded-xl border border-rose-400/40 bg-rose-950/30 p-5 text-center">
             <Info className="mx-auto text-rose-300" size={24} />

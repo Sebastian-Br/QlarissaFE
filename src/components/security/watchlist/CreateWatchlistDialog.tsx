@@ -60,8 +60,8 @@ export function CreateWatchlistDialog({
         trackedChangeDurationTradingDays: days,
       });
       onCreated(created);
-    } catch {
-      setError("Unable to create watchlist.");
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message ? cause.message : "Unable to create watchlist.");
       setSubmitting(false);
     }
   };

@@ -110,6 +110,11 @@ export const DISPLAY_SETTING_REGISTRY = {
     minimum: 1,
     profiles: allProfiles,
   },
+  "watchlists.livePrices": {
+    type: "boolean",
+    defaultValue: false,
+    profiles: allProfiles,
+  },
   "dashboard.layout": {
     type: "json",
     defaultValue: '{"version":1,"watchlists":{}}',
