@@ -18,14 +18,101 @@ async function compile(path, replacements = {}) {
 
 const cagr = await compile("../src/lib/chart/cagr.ts");
 const { calculateVisibleCagr } = await import(cagr);
-const distributionModule = await compile("../src/lib/chart/growthDistribution.ts", { "./cagr": cagr });
-const { calculateSlidingGrowth, createGrowthDistribution, kdeCumulativeLikelihood } = await import(distributionModule);
-const readoutModule = await compile("../src/components/security/charts/GrowthCumulativeReadout.tsx", {
-  "react/jsx-runtime": pathToFileURL(createRequire(import.meta.url).resolve("react/jsx-runtime")).href,
+const distributionModule = await compile("../src/lib/chart/distribution.ts", { "./cagr": cagr });
+const {
+  calculateSlidingDrawdowns, calculateSlidingGrowth, createDistribution, kdeCumulativeLikelihood, median,
+} = await import(distributionModule);
+const require = createRequire(import.meta.url);
+const jsxRuntime = pathToFileURL(require.resolve("react/jsx-runtime")).href;
+const react = pathToFileURL(require.resolve("react")).href;
+const readoutModule = await compile("../src/components/security/charts/CumulativeReadout.tsx", {
+  "react/jsx-runtime": jsxRuntime,
 });
-const { GrowthCumulativeReadout } = await import(readoutModule);
+const { CumulativeReadout } = await import(readoutModule);
+const mockSettings = `data:text/javascript;base64,${Buffer.from(`
+  export const useDeviceProfile = () => "desktop";
+  export const useDisplaySetting = (_profile, key) => [globalThis.__chartSettings[key] ?? globalThis.__chartSettings[key.split(".").at(-1)], () => {}];
+`).toString("base64")}`;
+const settingsHook = await compile("../src/hooks/useDistributionSettings.ts", { "@/hooks/useDisplaySetting": mockSettings });
+const distributionChart = await compile("../src/components/security/charts/DistributionChart.tsx", {
+  react,
+  "react/jsx-runtime": jsxRuntime,
+  "lucide-react": pathToFileURL(require.resolve("lucide-react")).href,
+  "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
+  "@/lib/chart/distribution": distributionModule,
+  "./CumulativeReadout": readoutModule,
+});
+const loadChart = async (name) => (await import(await compile(`../src/components/security/charts/${name}.tsx`, {
+  react,
+  "react/jsx-runtime": jsxRuntime,
+  "@/hooks/useDistributionSettings": settingsHook,
+  "@/lib/chart/cagr": cagr,
+  "@/lib/chart/distribution": distributionModule,
+  "./DistributionChart": distributionChart,
+})))[name];
+const GrowthDistributionChart = await loadChart("GrowthDistributionChart");
+const DrawdownDistributionChart = await loadChart("DrawdownDistributionChart");
 const point = (date, average) => ({ date, average });
 const close = (actual, expected, tolerance = 1e-10) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
+
+test("drawdowns are measured from the running peak inside each growth window", () => {
+  const history = [
+    point("2020-01-01", 200), point("2021-01-01", 100), point("2021-06-01", 150),
+    point("2022-01-01", 75), point("2023-01-01", 90), point("2024-01-01", 120),
+  ];
+  const result = calculateSlidingDrawdowns(history, 24);
+  assert.equal(result.length, calculateSlidingGrowth(history, 24).length);
+  // 200 to 75, then 150 to 75 once the 200 peak has left the window, then no fall at all.
+  assert.deepEqual(result.slice(0, 2), [-62.5, -50]);
+  assert.equal(result.at(-1), 0);
+  assert.equal(median([-5, -30, -10]), -10);
+  assert.equal(median([-40, -10, -20, -30]), -25);
+  assert.equal(median([]), null);
+});
+
+test("an upper bound keeps buckets, density and likelihoods from passing it", () => {
+  const result = createDistribution([0, 0], 5, 0);
+  assert.deepEqual(result.buckets.map(({ lower, upper, count }) => [lower, upper, count]), [[-5, 0, 2]]);
+  assert.equal(result.domainMax, 0);
+  close(result.density.at(-1).y, 2 / (5 * Math.sqrt(2 * Math.PI)));
+  // Mirrored at zero, one standard deviation holds twice the single-sided tail.
+  close(kdeCumulativeLikelihood([0], 5, -5, 0), 0.3173105, 1e-6);
+  assert.equal(kdeCumulativeLikelihood([0], 5, 0, 0), 1);
+});
+
+test("the drawdown diagram marks the median and stops at zero", () => {
+  globalThis.__chartSettings = { windowMonths: 24, bandwidthTenths: 50, showBuckets: true, syncZoom: false };
+  const history = [
+    point("2020-01-01", 100), point("2021-01-01", 60), point("2022-01-01", 120),
+    point("2023-01-01", 130), point("2024-01-01", 150),
+  ];
+  try {
+    const markup = renderToStaticMarkup(React.createElement(DrawdownDistributionChart, {
+      history, visibleHistory: history, asTotalReturn: true,
+    }));
+    assert.match(markup, /24-month maximum drawdowns of total returns · 3.*windows/);
+    assert.match(markup, /Median: 0%/);
+    const labels = [...markup.matchAll(/translate-x-1\/2 whitespace-nowrap"[^>]+>(-?\d+)%</g)].map((match) => Number(match[1]));
+    assert.equal(labels[0], -40);
+    assert.equal(labels.at(-1), 0);
+    assert.match(markup, /-5% to 0%/);
+    assert.match(markup, /-40% to &lt;-35%/);
+    // Drawdowns of -40%, 0% and 0%: the running total carries across the empty buckets and ends at 100%.
+    assert.match(markup, />Cumulative likelihood</);
+    const heights = [...markup.matchAll(/<rect[^>]* height="([^"]+)"[^>]* fill="#38bdf8"/g)].map((match) => Number(match[1]));
+    assert.equal(heights.length, 8);
+    for (const height of heights.slice(0, -1)) close(height, 230 / 3);
+    close(heights.at(-1), 230);
+    // Each chart reads its own settings.
+    globalThis.__chartSettings["chart.drawdownDistribution.windowMonths"] = 12;
+    const [growth, drawdown] = [GrowthDistributionChart, DrawdownDistributionChart].map((chart) =>
+      renderToStaticMarkup(React.createElement(chart, { history, visibleHistory: history, asTotalReturn: true })));
+    assert.match(growth, /24-month annualized/);
+    assert.match(drawdown, /12-month maximum drawdowns/);
+  } finally {
+    delete globalThis.__chartSettings;
+  }
+});
 
 test("cumulative likelihood integrates the Gaussian kernels, including their tails", () => {
   // One standard deviation around a single observation.
@@ -39,7 +126,7 @@ test("cumulative likelihood integrates the Gaussian kernels, including their tai
 
 test("cumulative labels stay inside the plot and clear of the bucket label", () => {
   const positions = (fraction, keepClear = null) => {
-    const markup = renderToStaticMarkup(React.createElement(GrowthCumulativeReadout, {
+    const markup = renderToStaticMarkup(React.createElement(CumulativeReadout, {
       fraction, plotWidth: 400, keepClear, value: "1%", below: "2%", above: "98%",
     }));
     return [...markup.matchAll(/style="left:([\d.]+)px;bottom:([\d.]+)px/g)].map(([, left, bottom]) => [Number(left), Number(bottom)]);
@@ -74,7 +161,7 @@ test("month ends clamp to the last calendar day and invalid prices do not create
 });
 
 test("five-point buckets are lower-inclusive, upper-exclusive and normalized", () => {
-  const result = createGrowthDistribution([-10, -5, -0.01, 0, 4.999, 5, 10], 5);
+  const result = createDistribution([-10, -5, -0.01, 0, 4.999, 5, 10], 5);
   assert.deepEqual(result.buckets.map(({ lower, upper, count }) => [lower, upper, count]), [
     [-10, -5, 1], [-5, 0, 2], [0, 5, 2], [5, 10, 1], [10, 15, 1],
   ]);
@@ -83,16 +170,16 @@ test("five-point buckets are lower-inclusive, upper-exclusive and normalized", (
 });
 
 test("Gaussian KDE uses bandwidth in percentage points, including narrow peaks", () => {
-  const result = createGrowthDistribution([0, 0, 1000], 0.1);
+  const result = createDistribution([0, 0, 1000], 0.1);
   const atZero = result.density.find((point) => point.x === 0);
   close(atZero.y, 2 / (3 * 0.1 * Math.sqrt(2 * Math.PI)));
-  assert.equal(createGrowthDistribution([], 5), null);
-  assert.throws(() => createGrowthDistribution([1], 0), RangeError);
+  assert.equal(createDistribution([], 5), null);
+  assert.throws(() => createDistribution([1], 0), RangeError);
 });
 
 test("the horizontal domain spans exactly the occupied buckets regardless of bandwidth", () => {
   for (const bandwidth of [0.1, 20]) {
-    const result = createGrowthDistribution([-7.3, -7, 5, 13.2], bandwidth);
+    const result = createDistribution([-7.3, -7, 5, 13.2], bandwidth);
     assert.equal(result.domainMin, -10);
     assert.equal(result.domainMax, 15);
     assert.equal(result.density[0].x, -10);
@@ -100,30 +187,9 @@ test("the horizontal domain spans exactly the occupied buckets regardless of ban
   }
 });
 
-test("the diagram aligns the growth ticks to bucket boundaries and scales the likelihood axis", async () => {
-  const require = createRequire(import.meta.url);
-  const mockSettings = `data:text/javascript;base64,${Buffer.from(`
-    export const useDeviceProfile = () => "desktop";
-    export const useDisplaySetting = (_profile, key) => [globalThis.__growthSettings[key], () => {}];
-  `).toString("base64")}`;
-  const component = await compile("../src/components/security/charts/GrowthDistributionChart.tsx", {
-    react: pathToFileURL(require.resolve("react")).href,
-    "react/jsx-runtime": pathToFileURL(require.resolve("react/jsx-runtime")).href,
-    "lucide-react": pathToFileURL(require.resolve("lucide-react")).href,
-    "@/hooks/useDisplaySetting": mockSettings,
-    "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
-    "@/lib/chart/cagr": cagr,
-    "@/lib/chart/growthDistribution": distributionModule,
-    "./GrowthCumulativeReadout": readoutModule,
-  });
-  const { GrowthDistributionChart } = await import(component);
+test("the diagram aligns the growth ticks to bucket boundaries and scales the likelihood axis", () => {
   const history = [point("2020-01-01", 100), point("2022-01-01", 120), point("2024-01-01", 150)];
-  globalThis.__growthSettings = {
-    "chart.growthDistribution.windowMonths": 24,
-    "chart.growthDistribution.bandwidthTenths": 50,
-    "chart.growthDistribution.showBuckets": true,
-    "chart.growthDistribution.syncZoom": false,
-  };
+  globalThis.__chartSettings = { windowMonths: 24, bandwidthTenths: 50, showBuckets: true, syncZoom: false };
   const render = () => renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
     history, visibleHistory: history.slice(1), asTotalReturn: true,
   }));
@@ -131,7 +197,7 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     const full = render();
     assert.match(full, /24-month annualized total returns.*2.*windows/);
     assert.match(full, />Annualized growth · 5 pp per bucket</);
-    const distribution = createGrowthDistribution(calculateSlidingGrowth(history, 24), 5);
+    const distribution = createDistribution(calculateSlidingGrowth(history, 24), 5);
     const boundaries = [...full.matchAll(/translate-x-1\/2 whitespace-nowrap"[^>]+>(-?\d+)%</g)].map((match) => Number(match[1]));
     const expected = [];
     for (let boundary = Math.ceil(distribution.domainMin / 5) * 5; boundary <= distribution.domainMax; boundary += 5) expected.push(boundary);
@@ -144,8 +210,8 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     const marker = full.match(/<line x1="([^"]+)" x2="\1" y1="0" y2="230"[^>]+stroke-dasharray=/);
     assert.ok(marker);
     close(Number(marker[1]) / 1000, (calculateVisibleCagr(history) * 100 - distribution.domainMin) / (distribution.domainMax - distribution.domainMin));
-    globalThis.__growthSettings["chart.growthDistribution.syncZoom"] = true;
-    globalThis.__growthSettings["chart.growthDistribution.showBuckets"] = false;
+    globalThis.__chartSettings.syncZoom = true;
+    globalThis.__chartSettings.showBuckets = false;
     const visible = render();
     assert.match(visible, /24-month annualized total returns.*1.*window/);
     assert.doesNotMatch(visible, /fill="#38bdf8"/);
@@ -170,32 +236,12 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     assert.ok(wideLabels.length > 1000);
     assert.ok(wideLabels.every((value, index) => index === 0 || value - wideLabels[index - 1] === 5));
   } finally {
-    delete globalThis.__growthSettings;
+    delete globalThis.__chartSettings;
   }
 });
 
-test("the diagram draws the outermost bucket bars at full width", async () => {
-  const require = createRequire(import.meta.url);
-  const mockSettings = `data:text/javascript;base64,${Buffer.from(`
-    export const useDeviceProfile = () => "desktop";
-    export const useDisplaySetting = (_profile, key) => [{
-      "chart.growthDistribution.windowMonths": 12,
-      "chart.growthDistribution.bandwidthTenths": 50,
-      "chart.growthDistribution.showBuckets": true,
-      "chart.growthDistribution.syncZoom": false,
-    }[key], () => {}];
-  `).toString("base64")}`;
-  const component = await compile("../src/components/security/charts/GrowthDistributionChart.tsx", {
-    react: pathToFileURL(require.resolve("react")).href,
-    "react/jsx-runtime": pathToFileURL(require.resolve("react/jsx-runtime")).href,
-    "lucide-react": pathToFileURL(require.resolve("lucide-react")).href,
-    "@/hooks/useDisplaySetting": mockSettings,
-    "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
-    "@/lib/chart/cagr": cagr,
-    "@/lib/chart/growthDistribution": distributionModule,
-    "./GrowthCumulativeReadout": readoutModule,
-  });
-  const { GrowthDistributionChart } = await import(component);
+test("the diagram draws the outermost bucket bars at full width", () => {
+  globalThis.__chartSettings = { windowMonths: 12, bandwidthTenths: 50, showBuckets: true, syncZoom: false };
   // Yearly growth of about -12% and +26% occupies the buckets from -15% to -10% and from 25% to 30%.
   const history = [point("2021-01-01", 100), point("2022-01-01", 88), point("2023-01-01", 111)];
   const markup = renderToStaticMarkup(React.createElement(GrowthDistributionChart, {

@@ -49,10 +49,12 @@ test("market state history days default to two and require a positive safe integ
   assert.equal(registry.decodeDisplaySetting(key, "9007199254740992"), null);
 });
 
-test("growth distribution settings have persistent, validated defaults", () => {
+test("distribution chart settings have persistent, validated defaults", () => {
   const settings = [
     ["chart.growthDistribution.windowMonths", 24, 0, 601],
     ["chart.growthDistribution.bandwidthTenths", 30, 0, 1001],
+    ["chart.drawdownDistribution.windowMonths", 24, 0, 601],
+    ["chart.drawdownDistribution.bandwidthTenths", 1, 0, 1001],
   ];
   for (const [key, defaultValue, below, above] of settings) {
     assert.equal(registry.defaultDisplaySetting(key), defaultValue);

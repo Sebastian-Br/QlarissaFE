@@ -4,8 +4,8 @@ const CURSOR_GAP = 6;
 // A dark halo keeps the bare text legible on top of the curve and bars.
 const textHalo = "[text-shadow:0_0_3px_#020617,0_0_6px_#020617]";
 
-/** Cursor value and the likelihoods on both sides of it, laid over the growth distribution plot. */
-export function GrowthCumulativeReadout({
+/** Cursor value and the likelihoods on both sides of it, laid over a distribution plot. */
+export function CumulativeReadout({
   fraction,
   plotWidth,
   keepClear,

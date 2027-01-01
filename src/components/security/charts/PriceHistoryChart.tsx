@@ -63,6 +63,7 @@ import { TotalReturnSettings } from "./TotalReturnSettings";
 import { ChartComparison } from "./ChartComparison";
 import { ChartReportButton } from "./ChartReportButton";
 import { GrowthDistributionChart } from "./GrowthDistributionChart";
+import { DrawdownDistributionChart } from "./DrawdownDistributionChart";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import type { useGraphSettings } from "@/hooks/useGraphSettings";
 import { GraphDataSource } from "@/models/GraphSettings";
@@ -735,6 +736,11 @@ export function PriceHistoryChart({
       )}
     </section>
     <GrowthDistributionChart
+      history={filteredHistory}
+      visibleHistory={visibleHistory}
+      asTotalReturn={asTotalReturn}
+    />
+    <DrawdownDistributionChart
       history={filteredHistory}
       visibleHistory={visibleHistory}
       asTotalReturn={asTotalReturn}
