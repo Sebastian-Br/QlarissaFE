@@ -8,6 +8,7 @@ import {
   createDistribution,
   cumulativeBuckets,
   kdeCumulativeLikelihood,
+  observedShares,
 } from "@/lib/chart/distribution";
 import type { DistributionBucket } from "@/lib/chart/distribution";
 import { CumulativeReadout } from "./CumulativeReadout";
@@ -71,7 +72,7 @@ function SettingNumber({
   );
 }
 
-/** Histogram and KDE of percentage observations, with cumulative likelihoods under the cursor. */
+/** Histogram and KDE of percentage observations, with the observed shares around the cursor. */
 export function DistributionChart({
   title,
   subtitle,
@@ -227,10 +228,9 @@ export function DistributionChart({
 
   let cursor = null;
   if (cursorFraction !== null && distribution) {
-    const { domainMin, domainMax } = distribution;
+    const { domainMin, domainMax, sorted } = distribution;
     const value = domainMin + (domainMax - domainMin) * cursorFraction;
-    const below = kdeCumulativeLikelihood(values, bandwidthTenths / 10, value, upperBound);
-    cursor = { fraction: cursorFraction, value, below };
+    cursor = { fraction: cursorFraction, value, ...observedShares(sorted, value) };
   }
 
   return (
@@ -334,7 +334,7 @@ export function DistributionChart({
                   } : null}
                   value={percent(cursor.value)}
                   below={percent(cursor.below * 100)}
-                  above={percent((1 - cursor.below) * 100)}
+                  above={percent(cursor.above * 100)}
                 />
               )}
               <span

@@ -128,6 +128,27 @@ export function kdeCumulativeLikelihood(
 }
 
 /**
+ * Shares of the observations strictly below and strictly above `position`, counted without any
+ * smoothing. The values must be in ascending order and not empty.
+ */
+export function observedShares(sorted: number[], position: number): { below: number; above: number } {
+  const countBefore = (isBefore: (value: number) => boolean) => {
+    let low = 0;
+    let high = sorted.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (isBefore(sorted[middle])) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  return {
+    below: countBefore((value) => value < position) / sorted.length,
+    above: (sorted.length - countBefore((value) => value <= position)) / sorted.length,
+  };
+}
+
+/**
  * Values, bucket boundaries, and bandwidth are expressed in percentage points. No value may exceed
  * the upper bound; the bucket ending at the bound includes it.
  */
@@ -175,5 +196,5 @@ export function createDistribution(values: number[], bandwidth: number, upperBou
     }
     return { x, y: sum / (values.length * bandwidth * NORMAL_FACTOR) };
   });
-  return { buckets, density, domainMin, domainMax };
+  return { buckets, density, domainMin, domainMax, sorted };
 }

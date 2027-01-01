@@ -21,6 +21,7 @@ const { calculateVisibleCagr } = await import(cagr);
 const distributionModule = await compile("../src/lib/chart/distribution.ts", { "./cagr": cagr });
 const {
   calculateSlidingDrawdowns, calculateSlidingGrowth, createDistribution, kdeCumulativeLikelihood, median,
+  observedShares,
 } = await import(distributionModule);
 const require = createRequire(import.meta.url);
 const jsxRuntime = pathToFileURL(require.resolve("react/jsx-runtime")).href;
@@ -122,6 +123,16 @@ test("cumulative likelihood integrates the Gaussian kernels, including their tai
   close(kdeCumulativeLikelihood([-100, 100], 1, 0), 0.5, 1e-6);
   assert.equal(kdeCumulativeLikelihood([0], 1, -1000), 0);
   assert.equal(kdeCumulativeLikelihood([0], 1, 1000), 1);
+});
+
+test("shares around the cursor are counted from the observations", () => {
+  const sorted = [-30, -10, -10, 0, 40];
+  assert.deepEqual(observedShares(sorted, -20), { below: 0.2, above: 0.8 });
+  // Observations exactly at the position are neither below nor above it.
+  assert.deepEqual(observedShares(sorted, -10), { below: 0.2, above: 0.4 });
+  assert.deepEqual(observedShares(sorted, -31), { below: 0, above: 1 });
+  assert.deepEqual(observedShares(sorted, 40), { below: 0.8, above: 0 });
+  assert.deepEqual(createDistribution([5, -5, 0], 20).sorted, [-5, 0, 5]);
 });
 
 test("cumulative labels stay inside the plot and clear of the bucket label", () => {
