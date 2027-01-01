@@ -81,6 +81,7 @@ export function DistributionChart({
   values,
   upperBound = Infinity,
   cumulative = false,
+  zeroLine = false,
   marker,
   settings,
 }: {
@@ -96,6 +97,8 @@ export function DistributionChart({
   upperBound?: number;
   /** Plots the likelihood of at most each value instead of the density, on a single 0–100% axis. */
   cumulative?: boolean;
+  /** Draws an unlabeled line at 0% when the axis includes it. */
+  zeroLine?: boolean;
   /** Reference value drawn as a dotted line. */
   marker: { label: string; value: number | null };
   settings: ReturnType<typeof useDistributionSettings>;
@@ -306,6 +309,9 @@ export function DistributionChart({
                     />
                   );
                 })}
+                {zeroLine && distribution.domainMin <= 0 && distribution.domainMax >= 0 && (
+                  <line x1={plot.x(0)} x2={plot.x(0)} y1={0} y2={230} stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                )}
                 <path d={plot.area} fill={`url(#${gradientId})`} pointerEvents="none" />
                 <path d={plot.line} fill="none" stroke="#6ee7b7" strokeWidth="2.5" vectorEffect="non-scaling-stroke" pointerEvents="none" />
                 {markerInRange && marker.value !== null && (

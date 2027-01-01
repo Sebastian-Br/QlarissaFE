@@ -257,7 +257,7 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     assert.ok(bar);
     close(Number(bar[1]) / 230, 0.5 / 0.55);
     assert.doesNotMatch(full, /<title>/);
-    const marker = full.match(/<line x1="([^"]+)" x2="\1" y1="0" y2="230"[^>]+stroke-dasharray=/);
+    const marker = full.match(/<line x1="([^"]+)" x2="\1" y1="0" y2="230"[^>]+stroke-dasharray=[^>]+class="text-amber-300"/);
     assert.ok(marker);
     close(Number(marker[1]) / 1000, (calculateVisibleCagr(history) * 100 - distribution.domainMin) / (distribution.domainMax - distribution.domainMin));
     globalThis.__chartSettings.syncZoom = true;
@@ -277,7 +277,18 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
       history: outsideHistory, visibleHistory: outsideHistory, asTotalReturn: false,
     }));
     assert.match(outside, /CAGR: .*outside observed range/);
-    assert.doesNotMatch(outside, /stroke-dasharray=/);
+    assert.doesNotMatch(outside, /class="text-amber-300"/);
+    // Growth of about +5% twice puts 0% on the left edge of the axis.
+    assert.match(outside, /<line x1="0" x2="0" y1="0" y2="230" stroke="#94a3b8"/);
+    const zeroLine = /<line x1="([^"]+)" x2="\1" y1="0" y2="230" stroke="#94a3b8"/;
+    const renderHistory = (history) => renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
+      history, visibleHistory: history, asTotalReturn: false,
+    }));
+    // Yearly growth of about -12% and +26% spans -15% to 30%, so 0% lies a third of the way in.
+    const mixed = renderHistory([point("2019-01-01", 100), point("2021-01-01", 77), point("2023-01-01", 123)]);
+    close(Number(mixed.match(zeroLine)[1]), 1000 / 3);
+    const gains = renderHistory([point("2019-01-01", 100), point("2021-01-01", 130), point("2023-01-01", 170)]);
+    assert.doesNotMatch(gains, zeroLine);
     const wideHistory = [point("2020-01-01", 100), point("2020-01-02", 1), point("2022-01-01", 50), point("2022-01-02", 100000)];
     const wide = renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
       history: wideHistory, visibleHistory: wideHistory, asTotalReturn: false,

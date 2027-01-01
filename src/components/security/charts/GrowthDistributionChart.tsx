@@ -29,6 +29,7 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
       axisLabel="Annualized growth"
       rangeHeading="Growth range"
       values={growth}
+      zeroLine
       marker={{ label: "CAGR", value: cagr === null || !Number.isFinite(cagr * 100) ? null : cagr * 100 }}
       settings={settings}
     />
