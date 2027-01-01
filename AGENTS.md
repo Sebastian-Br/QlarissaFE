@@ -22,7 +22,6 @@ When presented with an endpoint, keep in mind that "Async" suffixes are not part
 * Use smooth transitions for hover and state changes; avoid abrupt visual changes.
 * Maintain consistent spacing, typography, colors, border radii, shadows, and interaction patterns throughout the UI.
 * Ensure interactive elements have accessible keyboard focus states.
-* Preserve responsive behavior across desktop, tablet, and mobile layouts.
 
 ## Components
 

@@ -295,7 +295,7 @@ export default function Watchlists() {
 
   return (
     <main className="min-h-screen bg-[#02182c] text-slate-100">
-      <div className="mx-auto w-full max-w-[1500px] px-5 pb-16 pt-6 sm:px-8 lg:px-12">
+      <div className="mx-auto w-full max-w-[1800px] px-5 pb-16 pt-6 sm:px-8 lg:px-12">
         <AppHeader />
 
         {watchlists === null && isLoading && (

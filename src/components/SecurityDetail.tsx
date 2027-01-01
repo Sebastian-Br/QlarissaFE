@@ -148,7 +148,7 @@ function SecurityDetailContent() {
 
   return (
     <main className="min-h-screen bg-[#02182c] text-slate-100">
-      <div className="mx-auto w-full max-w-[1500px] px-5 py-6 sm:px-8 lg:px-12">
+      <div className="mx-auto w-full max-w-[1800px] px-5 py-6 sm:px-8 lg:px-12">
         <AppHeader />
         {graphSettings.invalidTotalReturnBase && (
           <div role="alert" className="mx-auto mt-10 max-w-xl rounded-xl border border-rose-400/40 bg-rose-950/30 p-5 text-center">
