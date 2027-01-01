@@ -43,8 +43,11 @@ function measure(container: HTMLElement): Geometry | null {
   };
 }
 
-/** "outline" shows the bare traces; "charge" also fills them with colour and lights up the columns. */
-export type LiveTraceMode = "outline" | "charge" | null;
+/**
+ * "outline" shows the bare traces; "charge" fills them with colour from the toggle down and lights up the columns; "on"
+ * shows them already filled, as the columns are in use.
+ */
+export type LiveTraceMode = "outline" | "charge" | "on" | null;
 
 /**
  * Decorative overlay wiring the live-price toggle (data-live-source) to the columns it enables (data-live-column) inside
@@ -53,10 +56,12 @@ export type LiveTraceMode = "outline" | "charge" | null;
 export function LiveColumnTraces({ containerRef, mode }: { containerRef: RefObject<HTMLElement | null>; mode: LiveTraceMode }) {
   const [geometry, setGeometry] = useState<Geometry | null>(null);
   const active = mode !== null;
-  const charged = mode === "charge";
-  // Each new charge remounts the coloured layer, so its animation starts over.
-  const [charge, setCharge] = useState({ charged: false, run: 0 });
-  if (charge.charged !== charged) setCharge({ charged, run: charged ? charge.run + 1 : charge.run });
+  const colour = mode === "charge" || mode === "on" ? mode : null;
+  // Each new colouring remounts the coloured layer so its animation starts over; the kind is kept while it fades out.
+  const [layer, setLayer] = useState<{ shown: typeof colour; kind: typeof colour; run: number }>({ shown: null, kind: null, run: 0 });
+  if (layer.shown !== colour) {
+    setLayer({ shown: colour, kind: colour ?? layer.kind, run: colour ? layer.run + 1 : layer.run });
+  }
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -95,13 +100,14 @@ export function LiveColumnTraces({ containerRef, mode }: { containerRef: RefObje
         })}
         <rect x={geometry.source.x - 10} y={geometry.source.y - 2} width={20} height={4} rx={1.5} className="fill-slate-600" />
       </svg>
-      {charge.run > 0 && (
+      {layer.kind && (
         <div
-          key={charge.run}
-          data-charged={charged}
+          key={layer.run}
+          data-charged={colour !== null}
+          data-instant={layer.kind === "on"}
           className="absolute inset-0 opacity-0 transition-opacity duration-300 data-[charged=true]:opacity-100"
         >
-          {geometry.columns.map((column, index) => (
+          {layer.kind === "charge" && geometry.columns.map((column, index) => (
             <div
               key={index}
               className="live-trace-column absolute border-x border-t-2 border-x-sky-300/20 border-t-sky-300/80 bg-gradient-to-b from-sky-400/25 via-sky-400/10 to-sky-400/5"

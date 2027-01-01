@@ -235,9 +235,10 @@ function WatchlistContent({
         )}
       </div>
 
-      {!live && (
-        <LiveColumnTraces containerRef={sectionRef} mode={toggleHinted ? "charge" : columnHinted ? "outline" : null} />
-      )}
+      <LiveColumnTraces
+        containerRef={sectionRef}
+        mode={toggleHinted ? (live ? "on" : "charge") : !live && columnHinted ? "outline" : null}
+      />
 
       {deleting && (
         <DeleteWatchlistDialog watchlist={watchlist} onClose={() => setDeleting(false)} onDeleted={onDeleted} />

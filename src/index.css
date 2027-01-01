@@ -203,6 +203,16 @@ textarea::placeholder {
   animation: live-trace-column 0.6s ease-out 0.7s both;
 }
 
+/* Already on: filled at once, only the pulse keeps flowing. */
+.live-traces [data-instant="true"] .live-trace-fill,
+.live-traces [data-instant="true"] .live-trace-pad {
+  animation: none;
+}
+
+.live-traces [data-instant="true"] .live-trace-pulse {
+  animation-delay: 0s;
+}
+
 /* Freeze where the build-up got to while it fades out. */
 .live-traces [data-charged="false"] * {
   animation-play-state: paused;

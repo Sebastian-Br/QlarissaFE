@@ -67,7 +67,15 @@ export function WatchlistSecurityTable({
       onPointerLeave={() => onDisabledHoverChange(false)}
       className="overflow-x-auto rounded-2xl border border-sky-200/10 bg-slate-900/50 shadow-xl shadow-slate-950/20"
     >
-      <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+      {/* Fixed layout: the column widths must not depend on the values, which change with the live-price toggle. */}
+      <table className="w-full min-w-[700px] table-fixed border-collapse text-left text-sm">
+        <colgroup>
+          <col />
+          <col className="w-44 lg:w-[20%]" />
+          <col className="w-36 lg:w-[18%]" />
+          <col className="w-32 lg:w-[16%]" />
+          <col className="w-14" />
+        </colgroup>
         <thead>
           <tr className="border-b border-sky-100/10 text-xs uppercase tracking-wider text-slate-500">
             <th scope="col" className="px-5 py-3 font-semibold">Security</th>
@@ -101,13 +109,13 @@ export function WatchlistSecurityTable({
                 <SortIcon sort={activeSort} />
               </button>
             </th>
-            <th scope="col" className="w-12 px-3 py-3"><span className="sr-only">Remove</span></th>
+            <th scope="col" className="px-3 py-3"><span className="sr-only">Remove</span></th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.securityId} className="group border-b border-sky-100/5 transition-colors last:border-b-0 hover:bg-slate-800/40">
-              <td className="max-w-0 px-5 py-3">
+              <td className="px-5 py-3">
                 <Link
                   href={`/security/${row.securityId}`}
                   className="block rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400"
