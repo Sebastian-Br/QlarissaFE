@@ -42,28 +42,15 @@ export function calculateSlidingGrowth(history: DailyPrice[], months: number): n
 }
 
 /** Values, bucket boundaries, and bandwidth are expressed in percentage points. */
-export function createGrowthDistribution(
-  values: number[],
-  bandwidth: number,
-  referenceValues: number[] = [],
-) {
+export function createGrowthDistribution(values: number[], bandwidth: number) {
   if (!Number.isFinite(bandwidth) || bandwidth <= 0) throw new RangeError("Bandwidth must be positive.");
   if (values.some((value) => !Number.isFinite(value))) throw new RangeError("Growth values must be finite.");
-  if (referenceValues.some((value) => !Number.isFinite(value))) throw new RangeError("Reference values must be finite.");
   if (values.length === 0) return null;
 
   const counts = new Map<number, number>();
-  let min = Infinity;
-  let max = -Infinity;
   for (const value of values) {
     const index = Math.floor(value / BUCKET_WIDTH);
     counts.set(index, (counts.get(index) ?? 0) + 1);
-    min = Math.min(min, value);
-    max = Math.max(max, value);
-  }
-  for (const value of referenceValues) {
-    min = Math.min(min, value);
-    max = Math.max(max, value);
   }
   const buckets: GrowthBucket[] = [...counts.entries()]
     .sort(([a], [b]) => a - b)
@@ -73,8 +60,9 @@ export function createGrowthDistribution(
       count,
       likelihood: count / values.length,
     }));
-  const domainMin = Math.min(buckets[0].lower, min - 3 * bandwidth);
-  const domainMax = Math.max(buckets[buckets.length - 1].upper, max + 3 * bandwidth);
+  // The axis spans the occupied buckets so that the outermost bars are never cut off.
+  const domainMin = buckets[0].lower;
+  const domainMax = buckets[buckets.length - 1].upper;
   const sorted = [...values].sort((a, b) => a - b);
   const positions = new Set(
     Array.from({ length: DENSITY_SAMPLES + 1 }, (_, index) =>

@@ -17,6 +17,7 @@ async function compile(path, replacements = {}) {
 }
 
 const cagr = await compile("../src/lib/chart/cagr.ts");
+const { calculateVisibleCagr } = await import(cagr);
 const distributionModule = await compile("../src/lib/chart/growthDistribution.ts", { "./cagr": cagr });
 const { calculateSlidingGrowth, createGrowthDistribution } = await import(distributionModule);
 const point = (date, average) => ({ date, average });
@@ -62,10 +63,13 @@ test("Gaussian KDE uses bandwidth in percentage points, including narrow peaks",
   assert.throws(() => createGrowthDistribution([1], 0), RangeError);
 });
 
-test("mean uses the individual growth observations, not bucket midpoints", () => {
-  const values = [-7, -7, 5, 13];
+test("the horizontal domain spans exactly the occupied buckets regardless of bandwidth", () => {
   for (const bandwidth of [0.1, 20]) {
-    close(createGrowthDistribution(values, bandwidth).mean, 1);
+    const result = createGrowthDistribution([-7.3, -7, 5, 13.2], bandwidth);
+    assert.equal(result.domainMin, -10);
+    assert.equal(result.domainMax, 15);
+    assert.equal(result.density[0].x, -10);
+    assert.equal(result.density.at(-1).x, 15);
   }
 });
 
@@ -81,6 +85,7 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     "lucide-react": pathToFileURL(require.resolve("lucide-react")).href,
     "@/hooks/useDisplaySetting": mockSettings,
     "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
+    "@/lib/chart/cagr": cagr,
     "@/lib/chart/growthDistribution": distributionModule,
   });
   const { GrowthDistributionChart } = await import(component);
@@ -110,7 +115,7 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     assert.doesNotMatch(full, /<title>/);
     const marker = full.match(/<line x1="([^"]+)" x2="\1" y1="0" y2="230"[^>]+stroke-dasharray=/);
     assert.ok(marker);
-    close(Number(marker[1]) / 1000, (distribution.mean - distribution.domainMin) / (distribution.domainMax - distribution.domainMin));
+    close(Number(marker[1]) / 1000, (calculateVisibleCagr(history) * 100 - distribution.domainMin) / (distribution.domainMax - distribution.domainMin));
     globalThis.__growthSettings["chart.growthDistribution.syncZoom"] = true;
     globalThis.__growthSettings["chart.growthDistribution.showBuckets"] = false;
     const visible = render();
@@ -118,8 +123,17 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     assert.doesNotMatch(visible, /fill="#38bdf8"/);
     assert.equal(visible.includes("Bucket likelihood on the right."), false);
     assert.match(visible, /KDE density/);
-    assert.match(visible, /Mean growth: /);
+    assert.match(visible, /CAGR: /);
     assert.match(visible, /stroke-dasharray=/);
+    const outsideHistory = [
+      point("2020-01-01", 100), point("2022-01-01", 110),
+      point("2024-01-01", 121), point("2024-12-01", 1210),
+    ];
+    const outside = renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
+      history: outsideHistory, visibleHistory: outsideHistory, asTotalReturn: false,
+    }));
+    assert.match(outside, /CAGR: .*outside observed range/);
+    assert.doesNotMatch(outside, /stroke-dasharray=/);
     const wideHistory = [point("2020-01-01", 100), point("2020-01-02", 1), point("2022-01-01", 50), point("2022-01-02", 100000)];
     const wide = renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
       history: wideHistory, visibleHistory: wideHistory, asTotalReturn: false,
@@ -130,4 +144,39 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
   } finally {
     delete globalThis.__growthSettings;
   }
+});
+
+test("the diagram draws the outermost bucket bars at full width", async () => {
+  const require = createRequire(import.meta.url);
+  const mockSettings = `data:text/javascript;base64,${Buffer.from(`
+    export const useDeviceProfile = () => "desktop";
+    export const useDisplaySetting = (_profile, key) => [{
+      "chart.growthDistribution.windowMonths": 12,
+      "chart.growthDistribution.bandwidthTenths": 50,
+      "chart.growthDistribution.showBuckets": true,
+      "chart.growthDistribution.syncZoom": false,
+    }[key], () => {}];
+  `).toString("base64")}`;
+  const component = await compile("../src/components/security/charts/GrowthDistributionChart.tsx", {
+    react: pathToFileURL(require.resolve("react")).href,
+    "react/jsx-runtime": pathToFileURL(require.resolve("react/jsx-runtime")).href,
+    "lucide-react": pathToFileURL(require.resolve("lucide-react")).href,
+    "@/hooks/useDisplaySetting": mockSettings,
+    "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
+    "@/lib/chart/cagr": cagr,
+    "@/lib/chart/growthDistribution": distributionModule,
+  });
+  const { GrowthDistributionChart } = await import(component);
+  // Yearly growth of about -12% and +26% occupies the buckets from -15% to -10% and from 25% to 30%.
+  const history = [point("2021-01-01", 100), point("2022-01-01", 88), point("2023-01-01", 111)];
+  const markup = renderToStaticMarkup(React.createElement(GrowthDistributionChart, {
+    history, visibleHistory: history, asTotalReturn: false,
+  }));
+  const bars = [...markup.matchAll(/<rect x="([^"]+)"[^>]* width="([^"]+)"[^>]* fill="#38bdf8"/g)]
+    .map(([, x, width]) => [Number(x), Number(width)]);
+  const bucketWidth = 1000 * 5 / 45;
+  assert.equal(bars.length, 2);
+  for (const [, width] of bars) close(width, bucketWidth);
+  close(bars[0][0], 0);
+  close(bars[1][0] + bars[1][1], 1000);
 });
