@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
 import { useDistributionSettings } from "@/hooks/useDistributionSettings";
+import { useWindowValues } from "@/hooks/useWindowValues";
 import { calculateVisibleCagr } from "@/lib/chart/cagr";
 import { calculateSlidingGrowth } from "@/lib/chart/distribution";
 import type { ChartPricePoint } from "@/lib/totalReturn";
@@ -15,9 +16,9 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
   asTotalReturn: boolean;
 }) {
   const settings = useDistributionSettings("growthDistribution");
-  const { months } = settings;
-  const selectedHistory = settings.syncZoom ? visibleHistory : history;
-  const growth = useMemo(() => calculateSlidingGrowth(selectedHistory, months), [selectedHistory, months]);
+  const { months, syncZoom } = settings;
+  const growth = useWindowValues(calculateSlidingGrowth, history, visibleHistory, months, syncZoom);
+  const selectedHistory = syncZoom ? visibleHistory : history;
   const cagr = useMemo(() => calculateVisibleCagr(selectedHistory), [selectedHistory]);
 
   return (

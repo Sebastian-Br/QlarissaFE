@@ -7,7 +7,6 @@ import {
   BUCKET_WIDTH,
   createDistribution,
   cumulativeBuckets,
-  kdeCumulativeLikelihood,
   observedShares,
 } from "@/lib/chart/distribution";
 import type { DistributionBucket } from "@/lib/chart/distribution";
@@ -118,8 +117,8 @@ export function DistributionChart({
   const [cursorFraction, setCursorFraction] = useState<number | null>(null);
   const gradientId = useId();
   const distribution = useMemo(
-    () => createDistribution(values, bandwidthTenths / 10, upperBound),
-    [values, bandwidthTenths, upperBound],
+    () => createDistribution(values, bandwidthTenths / 10, upperBound, cumulative),
+    [values, bandwidthTenths, upperBound, cumulative],
   );
   const markerInRange = marker.value !== null && distribution !== null &&
     marker.value >= distribution.domainMin && marker.value <= distribution.domainMax;
@@ -160,19 +159,14 @@ export function DistributionChart({
 
   const plot = useMemo(() => {
     if (!distribution) return null;
-    const { buckets, density, domainMin, domainMax } = distribution;
-    let curve = density;
+    const { buckets, curve, domainMin, domainMax } = distribution;
     let bars = buckets;
     let maxCurve = 1;
     let maxBar = 1;
     if (cumulative) {
-      curve = density.map(({ x }) => ({
-        x,
-        y: kdeCumulativeLikelihood(values, bandwidthTenths / 10, x, upperBound),
-      }));
       bars = cumulativeBuckets(buckets);
     } else {
-      const peakDensity = Math.max(...density.map((point) => point.y));
+      const peakDensity = Math.max(...curve.map((point) => point.y));
       const peakLikelihood = buckets.reduce((peak, bucket) => Math.max(peak, bucket.likelihood), 0);
       // Density times bucket width approximates the KDE's probability mass in a bucket.
       maxBar = Math.min(1, Math.max(peakDensity * BUCKET_WIDTH, peakLikelihood) * 1.1);
@@ -193,7 +187,7 @@ export function DistributionChart({
       line,
       area: `${line} L 1000 230 L 0 230 Z`,
     };
-  }, [distribution, showBuckets, cumulative, values, bandwidthTenths, upperBound]);
+  }, [distribution, showBuckets, cumulative]);
   const curveTick = (fraction: number) =>
     cumulative ? percent(fraction * 100) : formatTickValue((plot?.maxCurve ?? 0) * fraction);
   const showBucketAxis = showBuckets && !cumulative;

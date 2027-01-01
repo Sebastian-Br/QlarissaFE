@@ -1,5 +1,6 @@
 import { memo, useMemo } from "react";
 import { useDistributionSettings } from "@/hooks/useDistributionSettings";
+import { useWindowValues } from "@/hooks/useWindowValues";
 import { calculateSlidingDrawdowns, median } from "@/lib/chart/distribution";
 import type { ChartPricePoint } from "@/lib/totalReturn";
 import { DistributionChart } from "./DistributionChart";
@@ -14,10 +15,9 @@ export const DrawdownDistributionChart = memo(function DrawdownDistributionChart
   asTotalReturn: boolean;
 }) {
   const settings = useDistributionSettings("drawdownDistribution");
-  const { months } = settings;
-  const selectedHistory = settings.syncZoom ? visibleHistory : history;
+  const { months, syncZoom } = settings;
   // A point's average is the daily average price, or the total-return value on that basis.
-  const drawdowns = useMemo(() => calculateSlidingDrawdowns(selectedHistory, months), [selectedHistory, months]);
+  const drawdowns = useWindowValues(calculateSlidingDrawdowns, history, visibleHistory, months, syncZoom);
   const medianDrawdown = useMemo(() => median(drawdowns), [drawdowns]);
 
   return (

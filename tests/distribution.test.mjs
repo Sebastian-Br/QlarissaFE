@@ -20,9 +20,12 @@ const cagr = await compile("../src/lib/chart/cagr.ts");
 const { calculateVisibleCagr } = await import(cagr);
 const distributionModule = await compile("../src/lib/chart/distribution.ts", { "./cagr": cagr });
 const {
-  calculateSlidingDrawdowns, calculateSlidingGrowth, createDistribution, kdeCumulativeLikelihood, median,
-  observedShares,
+  calculateSlidingDrawdowns, calculateSlidingGrowth, createDistribution, createKde, median,
+  observedShares, windowValuesBetween,
 } = await import(distributionModule);
+const values = (windows) => windows.map((window) => window.value);
+const cumulative = (observations, bandwidth, position, upperBound) =>
+  createKde(observations, bandwidth, upperBound).cumulative(position);
 const require = createRequire(import.meta.url);
 const jsxRuntime = pathToFileURL(require.resolve("react/jsx-runtime")).href;
 const react = pathToFileURL(require.resolve("react")).href;
@@ -43,10 +46,15 @@ const distributionChart = await compile("../src/components/security/charts/Distr
   "@/lib/chart/distribution": distributionModule,
   "./CumulativeReadout": readoutModule,
 });
+const windowHook = await compile("../src/hooks/useWindowValues.ts", {
+  react,
+  "@/lib/chart/distribution": distributionModule,
+});
 const loadChart = async (name) => (await import(await compile(`../src/components/security/charts/${name}.tsx`, {
   react,
   "react/jsx-runtime": jsxRuntime,
   "@/hooks/useDistributionSettings": settingsHook,
+  "@/hooks/useWindowValues": windowHook,
   "@/lib/chart/cagr": cagr,
   "@/lib/chart/distribution": distributionModule,
   "./DistributionChart": distributionChart,
@@ -61,7 +69,7 @@ test("drawdowns are measured from the running peak inside each growth window", (
     point("2020-01-01", 200), point("2021-01-01", 100), point("2021-06-01", 150),
     point("2022-01-01", 75), point("2023-01-01", 90), point("2024-01-01", 120),
   ];
-  const result = calculateSlidingDrawdowns(history, 24);
+  const result = values(calculateSlidingDrawdowns(history, 24));
   assert.equal(result.length, calculateSlidingGrowth(history, 24).length);
   // 200 to 75, then 150 to 75 once the 200 peak has left the window, then no fall at all.
   assert.deepEqual(result.slice(0, 2), [-62.5, -50]);
@@ -71,14 +79,45 @@ test("drawdowns are measured from the running peak inside each growth window", (
   assert.equal(median([]), null);
 });
 
+const monthly = Array.from({ length: 60 }, (_, index) =>
+  point(new Date(Date.UTC(2018, index, 1)).toISOString().slice(0, 10), 100 + 40 * Math.sin(index / 3) + index));
+
+test("cached windows between two dates equal the windows of the history cut to those dates", () => {
+  for (const calculate of [calculateSlidingGrowth, calculateSlidingDrawdowns]) {
+    const windows = calculate(monthly, 12);
+    for (const [from, to] of [[0, 60], [7, 41], [30, 43], [30, 42], [59, 60]]) {
+      const visible = monthly.slice(from, to);
+      assert.deepEqual(
+        windowValuesBetween(windows, visible[0].date, visible.at(-1).date),
+        values(calculate(visible, 12)),
+      );
+    }
+  }
+});
+
+test("the binned KDE matches the sum over every observation", () => {
+  const observations = Array.from({ length: 2000 }, (_, index) => 60 * Math.sin(index * 12.9898) - 10);
+  for (const bandwidth of [0.1, 3]) {
+    const kde = createKde(observations, bandwidth);
+    for (const position of [-55, -10.05, 0, 33.3]) {
+      const exact = observations.reduce((sum, value) => sum + Math.exp(-0.5 * ((position - value) / bandwidth) ** 2), 0) /
+        (observations.length * bandwidth * Math.sqrt(2 * Math.PI));
+      close(kde.density(position), exact, exact * 1e-3);
+    }
+    // Far above every observation, all of them are counted.
+    close(kde.cumulative(100), 1);
+  }
+});
+
 test("an upper bound keeps buckets, density and likelihoods from passing it", () => {
   const result = createDistribution([0, 0], 5, 0);
   assert.deepEqual(result.buckets.map(({ lower, upper, count }) => [lower, upper, count]), [[-5, 0, 2]]);
   assert.equal(result.domainMax, 0);
-  close(result.density.at(-1).y, 2 / (5 * Math.sqrt(2 * Math.PI)));
+  close(result.curve.at(-1).y, 2 / (5 * Math.sqrt(2 * Math.PI)));
   // Mirrored at zero, one standard deviation holds twice the single-sided tail.
-  close(kdeCumulativeLikelihood([0], 5, -5, 0), 0.3173105, 1e-6);
-  assert.equal(kdeCumulativeLikelihood([0], 5, 0, 0), 1);
+  close(cumulative([0], 5, -5, 0), 0.3173105, 1e-6);
+  assert.equal(cumulative([0], 5, 0, 0), 1);
+  assert.equal(createDistribution([0, 0], 5, 0, true).curve.at(-1).y, 1);
 });
 
 test("the drawdown diagram marks the median and stops at zero", () => {
@@ -117,12 +156,12 @@ test("the drawdown diagram marks the median and stops at zero", () => {
 
 test("cumulative likelihood integrates the Gaussian kernels, including their tails", () => {
   // One standard deviation around a single observation.
-  close(kdeCumulativeLikelihood([10], 5, 10), 0.5, 1e-6);
-  close(kdeCumulativeLikelihood([10], 5, 15), 0.8413447, 1e-6);
-  close(kdeCumulativeLikelihood([10], 5, 5), 0.1586553, 1e-6);
-  close(kdeCumulativeLikelihood([-100, 100], 1, 0), 0.5, 1e-6);
-  assert.equal(kdeCumulativeLikelihood([0], 1, -1000), 0);
-  assert.equal(kdeCumulativeLikelihood([0], 1, 1000), 1);
+  close(cumulative([10], 5, 10), 0.5, 1e-6);
+  close(cumulative([10], 5, 15), 0.8413447, 1e-6);
+  close(cumulative([10], 5, 5), 0.1586553, 1e-6);
+  close(cumulative([-100, 100], 1, 0), 0.5, 1e-6);
+  assert.equal(cumulative([0], 1, -1000), 0);
+  assert.equal(cumulative([0], 1, 1000), 1);
 });
 
 test("shares around the cursor are counted from the observations", () => {
@@ -153,7 +192,7 @@ test("overlapping calendar windows use the first available endpoint and actual e
     point("2020-01-03", 100), point("2020-01-06", 120),
     point("2022-01-04", 121), point("2022-01-07", 150),
   ];
-  const result = calculateSlidingGrowth(points, 24);
+  const result = values(calculateSlidingGrowth(points, 24));
   assert.equal(result.length, 2);
   close(result[0], Math.expm1(Math.log(121 / 100) * 365.25 / 732) * 100);
   close(result[1], Math.expm1(Math.log(150 / 120) * 365.25 / 732) * 100);
@@ -161,10 +200,10 @@ test("overlapping calendar windows use the first available endpoint and actual e
 });
 
 test("month ends clamp to the last calendar day and invalid prices do not create outcomes", () => {
-  const result = calculateSlidingGrowth([
+  const result = values(calculateSlidingGrowth([
     point("2020-02-29", 100), point("2021-02-28", 110),
     point("2022-02-28", 0), point("2023-02-28", -1),
-  ], 12);
+  ], 12));
   assert.equal(result.length, 2);
   close(result[0], Math.expm1(Math.log(1.1) * 365.25 / 365) * 100);
   assert.equal(result[1], -100);
@@ -182,7 +221,7 @@ test("five-point buckets are lower-inclusive, upper-exclusive and normalized", (
 
 test("Gaussian KDE uses bandwidth in percentage points, including narrow peaks", () => {
   const result = createDistribution([0, 0, 1000], 0.1);
-  const atZero = result.density.find((point) => point.x === 0);
+  const atZero = result.curve.find((point) => point.x === 0);
   close(atZero.y, 2 / (3 * 0.1 * Math.sqrt(2 * Math.PI)));
   assert.equal(createDistribution([], 5), null);
   assert.throws(() => createDistribution([1], 0), RangeError);
@@ -193,8 +232,8 @@ test("the horizontal domain spans exactly the occupied buckets regardless of ban
     const result = createDistribution([-7.3, -7, 5, 13.2], bandwidth);
     assert.equal(result.domainMin, -10);
     assert.equal(result.domainMax, 15);
-    assert.equal(result.density[0].x, -10);
-    assert.equal(result.density.at(-1).x, 15);
+    assert.equal(result.curve[0].x, -10);
+    assert.equal(result.curve.at(-1).x, 15);
   }
 });
 
@@ -208,7 +247,7 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     const full = render();
     assert.match(full, /24-month annualized total returns.*2.*windows/);
     assert.match(full, />Annualized growth · 5 pp per bucket</);
-    const distribution = createDistribution(calculateSlidingGrowth(history, 24), 5);
+    const distribution = createDistribution(values(calculateSlidingGrowth(history, 24)), 5);
     const boundaries = [...full.matchAll(/translate-x-1\/2 whitespace-nowrap"[^>]+>(-?\d+)%</g)].map((match) => Number(match[1]));
     const expected = [];
     for (let boundary = Math.ceil(distribution.domainMin / 5) * 5; boundary <= distribution.domainMax; boundary += 5) expected.push(boundary);
