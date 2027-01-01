@@ -7,7 +7,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import { clientToPlotX, PLOT } from "@/lib/chart/plot";
+import { clientToPlotX, isInsidePlot, PLOT } from "@/lib/chart/plot";
 
 export interface ChartPointerPosition {
   x: number;
@@ -28,10 +28,13 @@ export function useChartViewport<T>({
   items,
   chartRef,
   indexAtPlotX,
+  plot = PLOT,
 }: {
   items: T[];
   chartRef: RefObject<HTMLDivElement | null>;
   indexAtPlotX?: (plotX: number, visibleItems: T[]) => number;
+  /** The part of the chart surface in which the wheel zooms. */
+  plot?: typeof PLOT;
 }): ChartViewportControls & { visibleItems: T[] } {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState(0);
@@ -49,6 +52,10 @@ export function useChartViewport<T>({
   const handleWheel = useCallback(
     (event: WheelEvent) => {
       if (event.target instanceof Element && event.target.closest("[data-chart-overlay]")) return;
+      // Outside the plot, and when zooming out with everything in view, the wheel scrolls the page.
+      const box = chartRef.current?.getBoundingClientRect();
+      if (!box || !isInsidePlot(box, event.clientX, event.clientY, plot)) return;
+      if (event.deltaY > 0 && pointCount >= items.length) return;
       event.preventDefault();
       event.stopPropagation();
       if (!items.length) return;
@@ -58,11 +65,8 @@ export function useChartViewport<T>({
         items.length,
         Math.max(2, Math.ceil(items.length / nextZoom)),
       );
-      const box = chartRef.current?.getBoundingClientRect();
-      if (box) setPointerPosition({ x: event.clientX, y: event.clientY, bounds: box });
-      const plotX = box
-        ? clientToPlotX(box, event.clientX)
-        : PLOT.left + PLOT.width / 2;
+      setPointerPosition({ x: event.clientX, y: event.clientY, bounds: box });
+      const plotX = clientToPlotX(box, event.clientX);
       const localIndex = indexAtPlotX
         ? indexAtPlotX(plotX, visibleItems)
         : Math.round(
@@ -84,6 +88,7 @@ export function useChartViewport<T>({
       chartRef,
       indexAtPlotX,
       items.length,
+      plot,
       pointCount,
       visibleItems,
       windowStart,

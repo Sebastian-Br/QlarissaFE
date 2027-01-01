@@ -253,6 +253,7 @@ export function PriceHistoryChart({
     items: filteredHistory,
     chartRef,
     indexAtPlotX,
+    plot: PRICE_PLOT,
   });
   const { visibleItems: visibleHistory, setPan } = viewport;
   const { setPointerPosition } = viewport;
