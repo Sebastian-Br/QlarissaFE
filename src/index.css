@@ -183,30 +183,29 @@ textarea::placeholder {
   100% { max-width: 4rem; opacity: 1; }
 }
 
-/* Live-price hint traces: the rest state is filled, so they stay filled while fading out. */
-.live-trace-pulse {
-  opacity: 0;
-  stroke-dasharray: 0.06 1;
-}
-
+/* Live-price hint traces. */
 .live-trace-fill {
   stroke-dasharray: 1;
-}
-
-.live-traces[data-active="true"] .live-trace-fill {
   animation: live-trace-fill 0.7s ease-in-out both;
 }
 
-.live-traces[data-active="true"] .live-trace-pulse {
+.live-trace-pulse {
+  opacity: 0;
+  stroke-dasharray: 0.06 1;
   animation: live-trace-pulse 1.4s linear 0.7s infinite;
 }
 
-.live-traces[data-active="true"] .live-trace-pad {
+.live-trace-pad {
   animation: live-trace-pad 0.25s ease-out 0.65s both;
 }
 
-.live-traces[data-active="true"] .live-trace-column {
+.live-trace-column {
   animation: live-trace-column 0.6s ease-out 0.7s both;
+}
+
+/* Freeze where the build-up got to while it fades out. */
+.live-traces [data-charged="false"] * {
+  animation-play-state: paused;
 }
 
 @keyframes live-trace-fill {
@@ -230,7 +229,7 @@ textarea::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-traces[data-active="true"] * {
+  .live-traces [data-charged] * {
     animation: none;
   }
 }

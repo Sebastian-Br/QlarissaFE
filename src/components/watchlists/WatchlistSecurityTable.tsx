@@ -18,7 +18,7 @@ function SortIcon({ sort }: { sort: WatchlistRowSort }) {
   return <ArrowUpDown size={14} aria-hidden="true" />;
 }
 
-const disabledCellClass = "cursor-not-allowed bg-slate-950/40 text-slate-700";
+const disabledCellClass = "bg-slate-950/40 text-slate-700";
 
 function DisabledValue() {
   return (
@@ -41,6 +41,7 @@ export function WatchlistSecurityTable({
   onSortChange,
   removingId,
   onRemove,
+  onDisabledHoverChange,
 }: {
   rows: readonly WatchlistRow[];
   live: boolean;
@@ -49,6 +50,7 @@ export function WatchlistSecurityTable({
   onSortChange: (sort: WatchlistRowSort) => void;
   removingId: number | null;
   onRemove: (row: WatchlistRow) => void;
+  onDisabledHoverChange: (hovering: boolean) => void;
 }) {
   const referenceLabel = trackedDays === 1 ? "Previous close" : `Close ${trackedDays} trading days ago`;
   const activeSort = live ? sort : "name";
@@ -56,7 +58,15 @@ export function WatchlistSecurityTable({
   const liveHeaderClass = `px-3 py-3 text-right font-semibold transition-colors duration-300 ${live ? "" : disabledCellClass}`;
 
   return (
-    <div data-live-table className="overflow-x-auto  rounded-2xl border border-sky-200/10 bg-slate-900/50 shadow-xl shadow-slate-950/20">
+    <div
+      data-live-table
+      onPointerOver={(event) => {
+        if (event.pointerType === "touch") return;
+        onDisabledHoverChange((event.target as Element).closest("[data-disabled-column]") !== null);
+      }}
+      onPointerLeave={() => onDisabledHoverChange(false)}
+      className="overflow-x-auto rounded-2xl border border-sky-200/10 bg-slate-900/50 shadow-xl shadow-slate-950/20"
+    >
       <table className="w-full min-w-[560px] border-collapse text-left text-sm">
         <thead>
           <tr className="border-b border-sky-100/10 text-xs uppercase tracking-wider text-slate-500">
@@ -73,17 +83,17 @@ export function WatchlistSecurityTable({
                 </TooltipContent>
               </Tooltip>
             </th>
-            <th scope="col" data-live-column aria-disabled={!live} className={liveHeaderClass}>
+            <th scope="col" data-live-column data-disabled-column={live ? undefined : ""} aria-disabled={!live} className={liveHeaderClass}>
               <span data-live-label>Live</span>
             </th>
-            <th scope="col" data-live-column aria-disabled={!live} aria-sort={ariaSort} className={liveHeaderClass}>
+            <th scope="col" data-live-column data-disabled-column={live ? undefined : ""} aria-disabled={!live} aria-sort={ariaSort} className={liveHeaderClass}>
               <button
                 type="button"
                 data-live-label
                 disabled={!live}
                 onClick={() => onSortChange(nextWatchlistRowSort(sort))}
                 aria-label={live ? `Rise/fall, ${SORT_LABELS[sort].toLowerCase()}; change sorting` : "Rise/fall, live prices are off"}
-                className={`ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 uppercase tracking-wider transition-colors enabled:hover:bg-slate-800 enabled:hover:text-slate-200 enabled:active:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed ${
+                className={`ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 uppercase tracking-wider transition-colors enabled:hover:bg-slate-800 enabled:hover:text-slate-200 enabled:active:bg-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-400 ${
                   activeSort === "name" ? "" : "bg-sky-400/10 text-sky-200"
                 }`}
               >
@@ -109,7 +119,7 @@ export function WatchlistSecurityTable({
               <td className="px-3 py-3 text-right tabular-nums text-slate-300">
                 {row.referenceClose > 0 ? formatWatchlistPrice(row.referenceClose, row.currencySymbol) : "—"}
               </td>
-              <td className={`px-3 py-3 text-right tabular-nums transition-colors duration-300 ${live ? "text-slate-100" : disabledCellClass}`}>
+              <td data-disabled-column={live ? undefined : ""} className={`px-3 py-3 text-right tabular-nums transition-colors duration-300 ${live ? "text-slate-100" : disabledCellClass}`}>
                 {!live ? (
                   <DisabledValue />
                 ) : row.livePrice !== null ? (
@@ -118,7 +128,7 @@ export function WatchlistSecurityTable({
                   <span className="text-slate-600">waiting…</span>
                 )}
               </td>
-              <td className={`px-3 py-3 transition-colors duration-300 ${live ? "" : disabledCellClass}`}>
+              <td data-disabled-column={live ? undefined : ""} className={`px-3 py-3 transition-colors duration-300 ${live ? "" : disabledCellClass}`}>
                 <div className="flex justify-end">
                   {!live ? (
                     <DisabledValue />

@@ -37,7 +37,7 @@ function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message ? cause.message : fallback;
 }
 
-/** The icon-only live-price toggle; its meaning is only shown as a tooltip. */
+/** The icon-only live-price toggle. */
 function LivePricesToggle({
   enabled,
   connectionError,
@@ -49,44 +49,34 @@ function LivePricesToggle({
   onChange: (enabled: boolean) => void;
   onHintChange: (hinting: boolean) => void;
 }) {
-  const tooltip = enabled
-    ? connectionError
-      ? "Live prices are unavailable right now; reconnecting…"
-      : "Live prices on: rise/fall over the tracked period updates live"
-    : "Show live prices and rise/fall over the tracked period";
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
+    <span
+      data-live-source
+      className="relative inline-flex"
+      onPointerEnter={(event) => {
+        if (event.pointerType !== "touch") onHintChange(true);
+      }}
+      onPointerLeave={() => onHintChange(false)}
+      onFocus={(event) => {
+        if (event.target.matches(":focus-visible")) onHintChange(true);
+      }}
+      onBlur={() => onHintChange(false)}
+    >
+      <IconToggleButton label="Live prices" pressed={enabled} onClick={() => onChange(!enabled)} className="p-2">
+        <Radio size={20} aria-hidden="true" className={enabled && !connectionError ? "motion-safe:animate-pulse" : ""} />
+      </IconToggleButton>
+      {enabled && (
         <span
-          data-live-source
-          className="relative inline-flex"
-          onPointerEnter={(event) => {
-            if (event.pointerType !== "touch") onHintChange(true);
-          }}
-          onPointerLeave={() => onHintChange(false)}
-          onFocus={(event) => {
-            if (event.target.matches(":focus-visible")) onHintChange(true);
-          }}
-          onBlur={() => onHintChange(false)}
-        >
-          <IconToggleButton label="Live prices" pressed={enabled} onClick={() => onChange(!enabled)} className="p-2">
-            <Radio size={20} aria-hidden="true" className={enabled && !connectionError ? "motion-safe:animate-pulse" : ""} />
-          </IconToggleButton>
-          {enabled && (
-            <span
-              aria-hidden="true"
-              className={`pointer-events-none absolute right-1 top-1 h-2 w-2 rounded-full ${
-                connectionError ? "bg-amber-300" : "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
-              }`}
-            />
-          )}
-        </span>
-      </TooltipTrigger>
-      {/* Above while off, so it does not cover the traces running down to the table. */}
-      <TooltipContent side={enabled ? "bottom" : "top"} showArrow={false} className={tooltipClass}>
-        {tooltip}
-      </TooltipContent>
-    </Tooltip>
+          aria-hidden="true"
+          className={`pointer-events-none absolute right-1 top-1 h-2 w-2 rounded-full ${
+            connectionError ? "bg-amber-300" : "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
+          }`}
+        />
+      )}
+      <span role="status" className="sr-only">
+        {enabled && connectionError ? "Live prices are unavailable right now; reconnecting…" : ""}
+      </span>
+    </span>
   );
 }
 
@@ -115,7 +105,8 @@ function WatchlistContent({
   const [removingId, setRemovingId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pinning, setPinning] = useState(false);
-  const [liveHinted, setLiveHinted] = useState(false);
+  const [toggleHinted, setToggleHinted] = useState(false);
+  const [columnHinted, setColumnHinted] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const rows = useMemo(
     () => sortWatchlistRows(watchlistRows(watchlist, livePrices), live ? sort : "name"),
@@ -168,7 +159,7 @@ function WatchlistContent({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <LivePricesToggle enabled={live} connectionError={connectionError} onChange={onLiveChange} onHintChange={setLiveHinted} />
+          <LivePricesToggle enabled={live} connectionError={connectionError} onChange={onLiveChange} onHintChange={setToggleHinted} />
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="inline-flex">
@@ -231,6 +222,7 @@ function WatchlistContent({
             trackedDays={days}
             sort={sort}
             onSortChange={setSort}
+            onDisabledHoverChange={setColumnHinted}
             removingId={removingId}
             onRemove={remove}
           />
@@ -243,7 +235,9 @@ function WatchlistContent({
         )}
       </div>
 
-      {!live && <LiveColumnTraces containerRef={sectionRef} active={liveHinted} />}
+      {!live && (
+        <LiveColumnTraces containerRef={sectionRef} mode={toggleHinted ? "charge" : columnHinted ? "outline" : null} />
+      )}
 
       {deleting && (
         <DeleteWatchlistDialog watchlist={watchlist} onClose={() => setDeleting(false)} onDeleted={onDeleted} />
