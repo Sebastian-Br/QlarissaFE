@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Inbox, Info, RefreshCw, ShieldCheck } from "lucide-react";
 import { CorrectionGroupTabs, correctionPanelId, correctionTabId } from "@/components/dataCorrection/CorrectionGroupTabs";
 import { CorrectionRequestCard } from "@/components/dataCorrection/CorrectionRequestCard";
-import { CorrectionsPageHeader } from "@/components/dataCorrection/CorrectionsPageHeader";
+import { AppHeader } from "@/components/AppHeader";
 import { NewActivityPill } from "@/components/dataCorrection/NewActivityPill";
 import { useCorrectionRequests } from "@/hooks/useCorrectionRequests";
 import { useDataCorrectionUpdates } from "@/hooks/useDataCorrectionUpdates";
@@ -37,7 +37,7 @@ export default function DataCorrections() {
   return (
     <main className="min-h-screen bg-[#02182c] text-slate-100">
       <div className="mx-auto w-full max-w-[1500px] px-5 pb-12 pt-6 sm:px-8 lg:px-12">
-        <CorrectionsPageHeader />
+        <AppHeader />
 
         {hasNewActivity && <NewActivityPill onRefresh={reload} />}
 

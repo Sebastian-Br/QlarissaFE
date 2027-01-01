@@ -15,7 +15,7 @@ import {
   upvoteCorrectionRequest,
   withdrawCorrectionRequest,
 } from "@/api/dataCorrectionApi";
-import { CorrectionsPageHeader } from "@/components/dataCorrection/CorrectionsPageHeader";
+import { AppHeader } from "@/components/AppHeader";
 import { NewActivityPill } from "@/components/dataCorrection/NewActivityPill";
 import { ApproveDialog, RejectDialog, WithdrawDialog } from "@/components/dataCorrection/detail/CorrectionDecisionDialogs";
 import { CorrectionDetailHeader } from "@/components/dataCorrection/detail/CorrectionDetailHeader";
@@ -45,7 +45,7 @@ export default function DataCorrectionDetail() {
   return (
     <main className="min-h-screen bg-[#02182c] text-slate-100">
       <div className="mx-auto w-full max-w-[1200px] px-5 pb-16 pt-6 sm:px-8 lg:px-12">
-        <CorrectionsPageHeader backHref="/corrections" backLabel="All requests" />
+        <AppHeader />
 
         {hasNewActivity && <NewActivityPill onRefresh={reload} />}
 

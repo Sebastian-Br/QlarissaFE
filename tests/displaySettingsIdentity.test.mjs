@@ -204,3 +204,35 @@ test("legacy token-hash schema is explicitly discarded during database upgrade",
   assert.equal(requiresLegacySettingsRemoval(1), true);
   assert.equal(requiresLegacySettingsRemoval(2), false);
 });
+
+test("growth distribution settings sync and reload for the same account", async () => {
+  installBrowser(createToken("growth-user"));
+  const saved = new Map();
+  const api = {
+    getDisplaySettings: async () => ({
+      syncDebounceMilliseconds: 0,
+      maxChangedKeysPerRequest: 100,
+      settings: [...saved].map(([key, value]) => ({ key, value })),
+    }),
+    syncDisplaySettings: async (_profile, changes) => {
+      for (const { key, value } of changes) saved.set(key, value);
+    },
+  };
+  const { displaySettingsStore: store } = await loadDisplayStore(api);
+  store.initialize("desktop");
+  await waitFor(() => store.initializedProfiles.has(`${store.activeOwnerScope}\u0000desktop`));
+  store.set("desktop", "chart.growthDistribution.windowMonths", 36);
+  store.set("desktop", "chart.growthDistribution.bandwidthTenths", 25);
+  store.set("desktop", "chart.growthDistribution.showBuckets", false);
+  store.set("desktop", "chart.growthDistribution.syncZoom", true);
+  await waitFor(() => saved.size === 4);
+  clearStoreTimers(store);
+
+  const { displaySettingsStore: restored } = await loadDisplayStore(api);
+  restored.initialize("desktop");
+  await waitFor(() => restored.getRaw("desktop", "chart.growthDistribution.windowMonths") === "36");
+  assert.equal(restored.getRaw("desktop", "chart.growthDistribution.bandwidthTenths"), "25");
+  assert.equal(restored.getRaw("desktop", "chart.growthDistribution.showBuckets"), "false");
+  assert.equal(restored.getRaw("desktop", "chart.growthDistribution.syncZoom"), "true");
+  clearStoreTimers(restored);
+});

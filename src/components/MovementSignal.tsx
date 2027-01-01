@@ -8,9 +8,12 @@ export interface MovementSignalData {
 export default function MovementSignal({
   mover,
   compact = false,
+  label,
 }: {
   mover: MovementSignalData;
   compact?: boolean;
+  /** Replaces the unsigned percentage text, e.g. with a signed one where the arrow alone is not enough. */
+  label?: string;
 }) {
   const positive = mover.change > 0;
   const magnitude = Math.abs(mover.change);
@@ -44,7 +47,7 @@ export default function MovementSignal({
             />
           ))}
       </span>
-      {!compact && `${magnitude.toFixed(2)}%`}
+      {!compact && (label ?? `${magnitude.toFixed(2)}%`)}
     </span>
   );
 }
