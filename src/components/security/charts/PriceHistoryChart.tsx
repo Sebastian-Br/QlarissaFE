@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -256,6 +257,8 @@ export function PriceHistoryChart({
   const { visibleItems: visibleHistory, setPan } = viewport;
   const { setPointerPosition } = viewport;
   const cagr = useMemo(() => calculateVisibleCagr(visibleHistory), [visibleHistory]);
+  // The distribution charts follow a zoom or pan step after the price chart has been drawn.
+  const deferredVisibleHistory = useDeferredValue(visibleHistory);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -737,12 +740,12 @@ export function PriceHistoryChart({
     </section>
     <GrowthDistributionChart
       history={filteredHistory}
-      visibleHistory={visibleHistory}
+      visibleHistory={deferredVisibleHistory}
       asTotalReturn={asTotalReturn}
     />
     <DrawdownDistributionChart
       history={filteredHistory}
-      visibleHistory={visibleHistory}
+      visibleHistory={deferredVisibleHistory}
       asTotalReturn={asTotalReturn}
     />
     </>
