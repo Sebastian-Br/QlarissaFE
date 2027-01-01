@@ -1,11 +1,18 @@
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import { Settings2 } from "lucide-react";
 import { useDeviceProfile, useDisplaySetting } from "@/hooks/useDisplaySetting";
 import { formatTickValue } from "@/lib/axisTicks";
 import { calculateVisibleCagr } from "@/lib/chart/cagr";
-import { BUCKET_WIDTH, calculateSlidingGrowth, createGrowthDistribution } from "@/lib/chart/growthDistribution";
+import {
+  BUCKET_WIDTH,
+  calculateSlidingGrowth,
+  createGrowthDistribution,
+  kdeCumulativeLikelihood,
+} from "@/lib/chart/growthDistribution";
 import type { GrowthBucket } from "@/lib/chart/growthDistribution";
 import type { ChartPricePoint } from "@/lib/totalReturn";
+import { GrowthCumulativeReadout } from "./GrowthCumulativeReadout";
 
 const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const percent = (value: number) => `${number.format(value)}%`;
@@ -87,6 +94,7 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
   const [{ width: labelWidth, height: labelHeight }, setLabelSize] = useState({ width: 0, height: 0 });
   const [tickLabelSize, setTickLabelSize] = useState({ width: 0, height: 0 });
   const [hoveredBucket, setHoveredBucket] = useState<GrowthBucket | null>(null);
+  const [cursorFraction, setCursorFraction] = useState<number | null>(null);
   const gradientId = useId();
   const selectedHistory = syncZoom ? visibleHistory : history;
   const growth = useMemo(() => calculateSlidingGrowth(selectedHistory, months), [selectedHistory, months]);
@@ -116,6 +124,21 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
     observer.observe(tickMeasure);
     return () => observer.disconnect();
   }, [hasDistribution]);
+
+  const hasCursor = cursorFraction !== null;
+  useEffect(() => {
+    if (!hasCursor) return;
+    // Touch pointers cannot hover away, so a tap elsewhere dismisses the readout.
+    const dismissOutside = (event: globalThis.PointerEvent) => {
+      if (!plotRef.current?.contains(event.target as Node)) setCursorFraction(null);
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
+  }, [hasCursor]);
+  const trackCursor = (event: PointerEvent<SVGSVGElement>) => {
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    if (width > 0) setCursorFraction(Math.min(1, Math.max(0, (event.clientX - left) / width)));
+  };
 
   const plot = useMemo(() => {
     if (!distribution) return null;
@@ -169,6 +192,14 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
     hoveredBar.height * plotHeight >= labelHeight + 8 &&
     hoveredBar.width * plotWidth >= labelWidth;
 
+  let cursor = null;
+  if (cursorFraction !== null && distribution) {
+    const { domainMin, domainMax } = distribution;
+    const value = domainMin + (domainMax - domainMin) * cursorFraction;
+    const below = kdeCumulativeLikelihood(growth, bandwidthTenths / 10, value);
+    cursor = { fraction: cursorFraction, value, below };
+  }
+
   return (
     <section className="mt-6 w-full max-w-5xl rounded-2xl border border-sky-200/10 bg-gradient-to-br from-slate-900/80 to-[#061d32] p-4 shadow-xl shadow-slate-950/20 sm:p-6">
       <div className="flex items-start justify-between gap-4">
@@ -221,7 +252,14 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
               {axisFractions.map((fraction) => <span key={fraction} className="absolute right-0 -translate-y-1/2 whitespace-nowrap" style={{ top: `${(1 - fraction) * 100}%` }}>{formatTickValue(plot.maxDensity * fraction)}</span>)}
             </div>
             <div className="relative">
-              <svg ref={plotRef} viewBox="0 0 1000 230" preserveAspectRatio="none" role="img" aria-label={`${months}-month annualized growth distribution, ${growth.length} windows. Density on the left.${showBuckets ? " Bucket likelihood on the right." : ""} CAGR: ${cagrPercent === null ? "N/A" : `${percent(cagrPercent)}${cagrInRange ? "" : " (outside observed range)"}`}.`} className={`block w-full overflow-visible ${plotHeightClass}`}>
+              <svg ref={plotRef} viewBox="0 0 1000 230" preserveAspectRatio="none" role="img" aria-label={`${months}-month annualized growth distribution, ${growth.length} windows. Density on the left.${showBuckets ? " Bucket likelihood on the right." : ""} CAGR: ${cagrPercent === null ? "N/A" : `${percent(cagrPercent)}${cagrInRange ? "" : " (outside observed range)"}`}.`} className={`block w-full cursor-crosshair touch-pan-y overflow-visible ${plotHeightClass}`}
+                onPointerMove={trackCursor}
+                onPointerDown={trackCursor}
+                onPointerLeave={(event) => {
+                  if (event.pointerType !== "touch") setCursorFraction(null);
+                }}
+                onPointerCancel={() => setCursorFraction(null)}
+              >
                 <defs>
                   <linearGradient id={gradientId} x1="0" x2="0" y1="0" y2="1">
                     <stop offset="0%" stopColor="#6ee7b7" stopOpacity="0.25" />
@@ -249,7 +287,23 @@ export const GrowthDistributionChart = memo(function GrowthDistributionChart({
                 {growthTicks.map((value) => (
                   <line key={value} x1={plot.x(value)} x2={plot.x(value)} y1={230} y2={236} stroke="#7dd3fc" strokeOpacity={0.65} vectorEffect="non-scaling-stroke" />
                 ))}
+                {cursor && (
+                  <line x1={cursor.fraction * 1000} x2={cursor.fraction * 1000} y1={0} y2={230} stroke="#e2e8f0" strokeOpacity="0.35" vectorEffect="non-scaling-stroke" pointerEvents="none" />
+                )}
               </svg>
+              {cursor && (
+                <GrowthCumulativeReadout
+                  fraction={cursor.fraction}
+                  plotWidth={plotWidth}
+                  keepClear={hoveredBar ? {
+                    start: hoveredBar.center / 100 * plotWidth - labelWidth / 2,
+                    end: hoveredBar.center / 100 * plotWidth + labelWidth / 2,
+                  } : null}
+                  value={percent(cursor.value)}
+                  below={percent(cursor.below * 100)}
+                  above={percent((1 - cursor.below) * 100)}
+                />
+              )}
               <span
                 ref={labelRef}
                 aria-hidden="true"

@@ -41,6 +41,23 @@ export function calculateSlidingGrowth(history: DailyPrice[], months: number): n
   return growth;
 }
 
+/** Abramowitz and Stegun 7.1.26; the absolute error is below 1.5e-7. */
+function erf(value: number): number {
+  const t = 1 / (1 + 0.3275911 * Math.abs(value));
+  const polynomial = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  return Math.sign(value) * (1 - polynomial * Math.exp(-value * value));
+}
+
+/**
+ * Probability that growth is at most `position` under the Gaussian KDE, including its tails beyond
+ * the plotted domain. Values must not be empty and the bandwidth must be positive.
+ */
+export function kdeCumulativeLikelihood(values: number[], bandwidth: number, position: number): number {
+  let sum = 0;
+  for (const value of values) sum += erf((position - value) / (bandwidth * Math.SQRT2));
+  return Math.min(1, Math.max(0, 0.5 + sum / (2 * values.length)));
+}
+
 /** Values, bucket boundaries, and bandwidth are expressed in percentage points. */
 export function createGrowthDistribution(values: number[], bandwidth: number) {
   if (!Number.isFinite(bandwidth) || bandwidth <= 0) throw new RangeError("Bandwidth must be positive.");

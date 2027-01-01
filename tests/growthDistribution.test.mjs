@@ -19,9 +19,36 @@ async function compile(path, replacements = {}) {
 const cagr = await compile("../src/lib/chart/cagr.ts");
 const { calculateVisibleCagr } = await import(cagr);
 const distributionModule = await compile("../src/lib/chart/growthDistribution.ts", { "./cagr": cagr });
-const { calculateSlidingGrowth, createGrowthDistribution } = await import(distributionModule);
+const { calculateSlidingGrowth, createGrowthDistribution, kdeCumulativeLikelihood } = await import(distributionModule);
+const readoutModule = await compile("../src/components/security/charts/GrowthCumulativeReadout.tsx", {
+  "react/jsx-runtime": pathToFileURL(createRequire(import.meta.url).resolve("react/jsx-runtime")).href,
+});
+const { GrowthCumulativeReadout } = await import(readoutModule);
 const point = (date, average) => ({ date, average });
 const close = (actual, expected, tolerance = 1e-10) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
+
+test("cumulative likelihood integrates the Gaussian kernels, including their tails", () => {
+  // One standard deviation around a single observation.
+  close(kdeCumulativeLikelihood([10], 5, 10), 0.5, 1e-6);
+  close(kdeCumulativeLikelihood([10], 5, 15), 0.8413447, 1e-6);
+  close(kdeCumulativeLikelihood([10], 5, 5), 0.1586553, 1e-6);
+  close(kdeCumulativeLikelihood([-100, 100], 1, 0), 0.5, 1e-6);
+  assert.equal(kdeCumulativeLikelihood([0], 1, -1000), 0);
+  assert.equal(kdeCumulativeLikelihood([0], 1, 1000), 1);
+});
+
+test("cumulative labels stay inside the plot and clear of the bucket label", () => {
+  const positions = (fraction, keepClear = null) => {
+    const markup = renderToStaticMarkup(React.createElement(GrowthCumulativeReadout, {
+      fraction, plotWidth: 400, keepClear, value: "1%", below: "2%", above: "98%",
+    }));
+    return [...markup.matchAll(/style="left:([\d.]+)px;bottom:([\d.]+)px/g)].map(([, left, bottom]) => [Number(left), Number(bottom)]);
+  };
+  assert.deepEqual(positions(0.5), [[138, 6], [206, 6]]);
+  assert.deepEqual(positions(0.5, { start: 180, end: 210 }), [[118, 6], [216, 6]]);
+  assert.deepEqual(positions(0), [[6, 26], [6, 6]]);
+  assert.deepEqual(positions(1), [[338, 6], [338, 26]]);
+});
 
 test("overlapping calendar windows use the first available endpoint and actual elapsed days", () => {
   const points = [
@@ -87,6 +114,7 @@ test("the diagram aligns the growth ticks to bucket boundaries and scales the li
     "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
     "@/lib/chart/cagr": cagr,
     "@/lib/chart/growthDistribution": distributionModule,
+    "./GrowthCumulativeReadout": readoutModule,
   });
   const { GrowthDistributionChart } = await import(component);
   const history = [point("2020-01-01", 100), point("2022-01-01", 120), point("2024-01-01", 150)];
@@ -165,6 +193,7 @@ test("the diagram draws the outermost bucket bars at full width", async () => {
     "@/lib/axisTicks": await compile("../src/lib/axisTicks.ts"),
     "@/lib/chart/cagr": cagr,
     "@/lib/chart/growthDistribution": distributionModule,
+    "./GrowthCumulativeReadout": readoutModule,
   });
   const { GrowthDistributionChart } = await import(component);
   // Yearly growth of about -12% and +26% occupies the buckets from -15% to -10% and from 25% to 30%.
